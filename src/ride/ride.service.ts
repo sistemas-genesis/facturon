@@ -85,7 +85,7 @@ export class RideService implements OnModuleInit {
   /**
    * Genera el PDF del RIDE a partir del XML. La empresa se identifica por el RUC (y
    * establecimiento/punto) del propio XML y queda registrada en el contexto del request.
-   * Con `alcance` (ruta publica) el XML y su clave de acceso deben ser de esa empresa.
+   * Con `alcance` (ruta de empresa) el XML y su clave de acceso deben ser de esa empresa.
    */
   async generate(
     tipo: RideTipo,

@@ -35,7 +35,7 @@ export class ParamsService {
       }));
   }
 
-  /** Lo mismo para una ruta publica: solo esa empresa y sin datos del servidor. */
+  /** Lo mismo bajo la ruta de una empresa: solo esa empresa y sin datos del servidor. */
   empresaPublica(t: Tenant) {
     return [
       {

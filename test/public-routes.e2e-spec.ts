@@ -1,6 +1,13 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { request as httpRequest, type Server } from 'http';
 import type { AddressInfo } from 'net';
 import { tmpdir } from 'os';
@@ -60,16 +67,34 @@ const empresa = (slug: string, extra: object) => ({
   ...extra,
 });
 
-describe('rutas publicas por empresa (e2e)', () => {
+/** Segmentos que usa la app: como `route` no deben tapar nada en el puerto local. */
+const OCUPADAS = [
+  'api',
+  'config',
+  'health',
+  'docs',
+  'docs-json',
+  'css',
+  'img',
+  'fonts',
+];
+
+describe('rutas por empresa (e2e)', () => {
   let app: NestExpressApplication;
   let publico: Server;
   const fuera = () => request(publico);
   const local = () => request(app.getHttpServer());
 
+  const guardar = (slug: string, extra: object) =>
+    writeFileSync(
+      join(tenantsDir, `${slug}.json`),
+      JSON.stringify(empresa(slug, extra)),
+    );
+
   /** GET sin que el cliente normalice la URL (para probar `..`). */
-  const getCrudo = (path: string) =>
+  const getCrudo = (server: Server, path: string) =>
     new Promise<number>((resolve, reject) => {
-      const { port } = publico.address() as AddressInfo;
+      const { port } = server.address() as AddressInfo;
       httpRequest({ host: '127.0.0.1', port, path }, (res) => {
         res.resume();
         resolve(res.statusCode!);
@@ -80,11 +105,6 @@ describe('rutas publicas por empresa (e2e)', () => {
 
   beforeAll(async () => {
     mkdirSync(tenantsDir, { recursive: true });
-    const guardar = (slug: string, extra: object) =>
-      writeFileSync(
-        join(tenantsDir, `${slug}.json`),
-        JSON.stringify(empresa(slug, extra)),
-      );
     guardar('alfa', {
       route: RUTA,
       estacion: '001',
@@ -112,7 +132,7 @@ describe('rutas publicas por empresa (e2e)', () => {
       .compile();
     app = mod.createNestApplication<NestExpressApplication>();
     configureApp(app);
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     publico = createPublicServer(app);
     await new Promise<void>((r) => publico.listen(0, '127.0.0.1', r));
   });
@@ -151,110 +171,119 @@ describe('rutas publicas por empresa (e2e)', () => {
       await fuera().get(`/${ruta}/`).expect(404);
   });
 
-  it('la ruta de la empresa entrega el front', async () => {
-    const res = await fuera().get(`/${RUTA}/`).expect(200);
-    expect(res.text).toContain('FacturON');
-    expect(res.headers['referrer-policy']).toBe('no-referrer');
-    await fuera().get(`/${RUTA}/main.js`).expect(200);
-    await fuera().get(`/${RUTA}/css/index.css`).expect(200);
-    const sinBarra = await fuera().get(`/${RUTA}`).expect(302);
-    expect(sinBarra.headers.location).toBe(`${RUTA}/`);
-  });
+  describe.each([
+    ['publico', () => publico],
+    ['local', () => app.getHttpServer() as Server],
+  ])('bajo /<route>/ en el puerto %s', (_, servidor) => {
+    const cliente = () => request(servidor());
 
-  it('bajo la ruta no se llega a nada fuera de lo permitido', async () => {
-    for (const path of [
-      'config',
-      'config.html',
-      'db.sql',
-      'health',
-      'api/params/config',
-      'api/params/publicip',
-      'api/persona/compartida/0102030405',
-      'api/getFacturaCompra/compartida/1',
-      'api/genesis/ride/compartida/1',
-    ])
-      await fuera().get(`/${RUTA}/${path}`).expect(404);
-    for (const path of [
-      'css/../db.sql',
-      'css/%2e%2e/db.sql',
-      'css/..%2fdb.sql',
-      'css/..%5cdb.sql',
-    ])
-      expect(await getCrudo(`/${RUTA}/${path}`)).toBe(404);
-    expect(queries).toHaveLength(0);
-  });
+    it('la ruta de la empresa entrega el front', async () => {
+      const res = await cliente().get(`/${RUTA}/`).expect(200);
+      expect(res.text).toContain('FacturON');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      await cliente().get(`/${RUTA}/main.js`).expect(200);
+      await cliente().get(`/${RUTA}/css/index.css`).expect(200);
+      const sinBarra = await cliente().get(`/${RUTA}`).expect(302);
+      expect(sinBarra.headers.location).toBe(`${RUTA}/`);
+    });
 
-  it('solo lista su empresa y sin datos del servidor', async () => {
-    const res = await fuera().get(`/${RUTA}/api/params/empresas`).expect(200);
-    expect(res.body).toHaveLength(1);
-    expect(res.body[0]).toMatchObject({ slug: 'alfa', rutaPublica: true });
-    expect(JSON.stringify(res.body)).not.toContain('servidor-interno');
-    expect(JSON.stringify(res.body)).not.toContain(RUC_AJENO);
-  });
+    it('bajo la ruta no se llega a nada fuera de lo permitido', async () => {
+      for (const path of [
+        'config',
+        'config.html',
+        'db.sql',
+        'health',
+        'api/params/config',
+        'api/params/publicip',
+        'api/persona/compartida/0102030405',
+        'api/getFacturaCompra/compartida/1',
+        'api/genesis/ride/compartida/1',
+      ])
+        await cliente().get(`/${RUTA}/${path}`).expect(404);
+      for (const path of [
+        'css/../db.sql',
+        'css/%2e%2e/db.sql',
+        'css/..%2fdb.sql',
+        'css/..%5cdb.sql',
+      ])
+        expect(await getCrudo(servidor(), `/${RUTA}/${path}`)).toBe(404);
+      expect(queries).toHaveLength(0);
+    });
 
-  it('la busqueda se limita a la empresa aunque el body pida otra', async () => {
-    const body = {
-      empresas: `,${RUC_AJENO},`,
-      estacion: ',',
-      punto: ',',
-      tipos: ',FV,',
-    };
-    await fuera()
-      .post(`/${RUTA}/api/documentoLike/2024-10-01&2024-10-31&compartida`)
-      .send(body)
-      .expect(200);
-    await fuera()
-      .post(
-        `/${RUTA}/api/documento/0102030405&2024-10-01&2024-10-31&compartida`,
-      )
-      .send(body)
-      .expect(200);
-    expect(queries).toHaveLength(2);
-    for (const sql of queries) {
-      expect(sql).toContain(`AND ruc_emisor = '${RUC}'`);
-      expect(sql).toContain("SUBSTR(numero_comprobante, 1, 3) IN ('001')");
-      expect(sql).toContain("SUBSTR(numero_comprobante, 5, 3) IN ('001')");
-    }
-  });
+    it('solo lista su empresa y sin datos del servidor', async () => {
+      const res = await cliente()
+        .get(`/${RUTA}/api/params/empresas`)
+        .expect(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0]).toMatchObject({ slug: 'alfa', rutaPublica: true });
+      expect(JSON.stringify(res.body)).not.toContain('servidor-interno');
+      expect(JSON.stringify(res.body)).not.toContain(RUC_AJENO);
+    });
 
-  it('XML, correo y WhatsApp filtran por la empresa: lo ajeno no aparece', async () => {
-    await fuera().get(`/${RUTA}/api/getXmlById/compartida/7`).expect(404);
-    await fuera().get(`/${RUTA}/api/mail/compartida/7/x@y.com`).expect(404);
-    await fuera()
-      .get(`/${RUTA}/api/whatsapp/compartida/7?phone=0999999999`)
-      .expect(404);
-    expect(queries).toHaveLength(3);
-    for (const sql of queries) expect(sql).toContain(`ruc_emisor = '${RUC}'`);
-    expect(sendMail).not.toHaveBeenCalled();
-  });
+    it('la busqueda se limita a la empresa aunque el body pida otra', async () => {
+      const body = {
+        empresas: `,${RUC_AJENO},`,
+        estacion: ',',
+        punto: ',',
+        tipos: ',FV,',
+      };
+      await cliente()
+        .post(`/${RUTA}/api/documentoLike/2024-10-01&2024-10-31&compartida`)
+        .send(body)
+        .expect(200);
+      await cliente()
+        .post(
+          `/${RUTA}/api/documento/0102030405&2024-10-01&2024-10-31&compartida`,
+        )
+        .send(body)
+        .expect(200);
+      expect(queries).toHaveLength(2);
+      for (const sql of queries) {
+        expect(sql).toContain(`AND ruc_emisor = '${RUC}'`);
+        expect(sql).toContain("SUBSTR(numero_comprobante, 1, 3) IN ('001')");
+        expect(sql).toContain("SUBSTR(numero_comprobante, 5, 3) IN ('001')");
+      }
+    });
 
-  it('no se puede pedir otra base de datos', async () => {
-    await fuera().get(`/${RUTA}/api/getXmlById/otra_bd/7`).expect(404);
-    expect(queries).toHaveLength(0);
-  });
+    it('XML, correo y WhatsApp filtran por la empresa: lo ajeno no aparece', async () => {
+      await cliente().get(`/${RUTA}/api/getXmlById/compartida/7`).expect(404);
+      await cliente().get(`/${RUTA}/api/mail/compartida/7/x@y.com`).expect(404);
+      await cliente()
+        .get(`/${RUTA}/api/whatsapp/compartida/7?phone=0999999999`)
+        .expect(404);
+      expect(queries).toHaveLength(3);
+      for (const sql of queries) expect(sql).toContain(`ruc_emisor = '${RUC}'`);
+      expect(sendMail).not.toHaveBeenCalled();
+    });
 
-  it('genera y descarga el RIDE propio', async () => {
-    const res = await fuera()
-      .post(`/${RUTA}/api/documento/ride/factura/2024-10-01T10:00:00`)
-      .send({ xml: factura })
-      .expect(200);
-    expect(res.text).toBe(`${CLAVE}.pdf`);
-    await fuera().get(`/${RUTA}/api/pdf/${res.text}`).expect(200);
-  });
+    it('no se puede pedir otra base de datos', async () => {
+      await cliente().get(`/${RUTA}/api/getXmlById/otra_bd/7`).expect(404);
+      expect(queries).toHaveLength(0);
+    });
 
-  it('rechaza el RIDE y el PDF de otra empresa', async () => {
-    const ruta = `/${RUTA}/api/documento/ride/factura/2024-10-01T10:00:00`;
-    // emisor ajeno
-    await fuera()
-      .post(ruta)
-      .send({ xml: factura.replaceAll(RUC, RUC_AJENO) })
-      .expect(404);
-    // emisor propio pero con la clave (nombre del PDF) de otra
-    await fuera()
-      .post(ruta)
-      .send({ xml: factura.replace(CLAVE, CLAVE_AJENA) })
-      .expect(404);
-    await fuera().get(`/${RUTA}/api/pdf/${CLAVE_AJENA}.pdf`).expect(404);
+    it('genera y descarga el RIDE propio', async () => {
+      const res = await cliente()
+        .post(`/${RUTA}/api/documento/ride/factura/2024-10-01T10:00:00`)
+        .send({ xml: factura })
+        .expect(200);
+      expect(res.text).toBe(`${CLAVE}.pdf`);
+      await cliente().get(`/${RUTA}/api/pdf/${res.text}`).expect(200);
+    });
+
+    it('rechaza el RIDE y el PDF de otra empresa', async () => {
+      const ruta = `/${RUTA}/api/documento/ride/factura/2024-10-01T10:00:00`;
+      // emisor ajeno
+      await cliente()
+        .post(ruta)
+        .send({ xml: factura.replaceAll(RUC, RUC_AJENO) })
+        .expect(404);
+      // emisor propio pero con la clave (nombre del PDF) de otra
+      await cliente()
+        .post(ruta)
+        .send({ xml: factura.replace(CLAVE, CLAVE_AJENA) })
+        .expect(404);
+      await cliente().get(`/${RUTA}/api/pdf/${CLAVE_AJENA}.pdf`).expect(404);
+    });
   });
 
   it('el puerto local sigue completo y sin limitar', async () => {
@@ -266,5 +295,67 @@ describe('rutas publicas por empresa (e2e)', () => {
       .send({ empresas: `,${RUC},`, estacion: ',', punto: ',', tipos: ',FV,' })
       .expect(200);
     expect(queries[0]).not.toContain('AND ruc_emisor =');
+  });
+
+  it('en local, lo que no es ruta de una empresa cae en el front como siempre', async () => {
+    for (const path of [
+      '/alfa',
+      '/beta/',
+      '/repetida',
+      '/apagada-123',
+      '/otra/ruta',
+      `/${RUTA.toUpperCase()}/`,
+    ]) {
+      const res = await local().get(path).expect(200);
+      expect(res.text).toContain('FacturON');
+    }
+    const res = await local().get('/otra/api/params/empresas').expect(200);
+    expect(res.text).toContain('<html');
+  });
+
+  it('en local, una route igual a un segmento de la app no la tapa', async () => {
+    const { TenantRegistry } =
+      await import('../src/tenants/tenant-registry.service.js');
+    const registry = app.get(TenantRegistry);
+    const archivos = OCUPADAS.map((r) => join(tenantsDir, `ocupa-${r}.json`));
+    try {
+      for (const route of OCUPADAS)
+        guardar(`ocupa-${route}`, { route, ruc: RUC_AJENO });
+      registry.reload();
+      for (const route of OCUPADAS)
+        expect(registry.findByRuta(route)).toBeDefined();
+
+      const empresas = await local().get('/api/params/empresas').expect(200);
+      expect(empresas.body).toHaveLength(4 + OCUPADAS.length);
+      await local().get('/api/params/config').expect(200);
+      const config = await local().get('/config').expect(200);
+      expect(config.text).toContain("ng-controller='config'");
+      const health = await local().get('/health').expect(200);
+      expect(health.body).toHaveProperty('status', 'ok');
+      await local().get('/docs').expect(200);
+      const doc = await local().get('/docs-json').expect(200);
+      expect(doc.body).toHaveProperty('openapi');
+      await local().get('/css/index.css').expect(200);
+      await local().get('/img/favicon.ico').expect(200);
+      await local().get('/fonts/roboto/Roboto-Regular.woff2').expect(200);
+      // en el publico no hay nada que tapar: sigue siendo la ruta de esa empresa
+      const publica = await fuera()
+        .get('/config/api/params/empresas')
+        .expect(200);
+      expect(publica.body).toMatchObject([{ slug: 'ocupa-config' }]);
+    } finally {
+      for (const archivo of archivos) rmSync(archivo, { force: true });
+      registry.reload();
+    }
+  });
+
+  it('toda carpeta del front que pueda ser una route esta reservada', async () => {
+    const { RESERVADAS } =
+      await import('../src/public-access/public-gateway.js');
+    const carpetas = readdirSync(join(process.cwd(), 'public'), {
+      withFileTypes: true,
+    }).filter((e) => e.isDirectory());
+    for (const { name } of carpetas) expect(RESERVADAS).toContain(name);
+    for (const name of OCUPADAS) expect(RESERVADAS).toContain(name);
   });
 });

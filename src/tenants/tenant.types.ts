@@ -21,8 +21,8 @@ export const tenantSchema = z
       .regex(/^[a-z0-9][a-z0-9_-]{1,62}$/, 'slug: minusculas, numeros, _ o -'),
     enabled: z.boolean().default(true),
     /**
-     * Segmento de URL con el que la empresa se publica (host/<route>/) en el puerto publico.
-     * Sin `route` la empresa solo es accesible en local. Quien conozca la ruta ve sus documentos.
+     * Segmento de URL de la empresa: host/<route>/ muestra solo sus documentos, en el puerto local y
+     * en el publico. Sin `route` no se publica. En el puerto publico, quien conozca la ruta los ve.
      */
     route: z
       .string()

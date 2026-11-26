@@ -6,24 +6,43 @@ import type { TenantRegistry } from '../tenants/tenant-registry.service.js';
 import type { Tenant } from '../tenants/tenant.types.js';
 
 /**
- * Acceso publico por empresa: `host/<route>/...` en un puerto aparte (server.publicPort).
+ * Acceso por empresa: `host/<route>/...` limita la pantalla y las consultas a esa empresa, tanto en
+ * el puerto local como en el publico (server.publicPort).
  *
- * El puerto local sigue igual (todas las empresas). Por el puerto publico solo pasa lo que esta en
- * PERMITIDAS, bajo la ruta de una empresa; todo lo demas es 404. La distincion se hace por el
- * puerto de entrada y no por la IP: detras de un proxy toda peticion parece local.
+ * Bajo la ruta de una empresa solo pasa lo que esta en PERMITIDAS; lo demas es 404. Fuera de una
+ * ruta de empresa el puerto local sigue completo (todas las empresas) y el publico responde 404.
+ * Los puertos se distinguen por el de entrada y no por la IP: detras de un proxy toda peticion
+ * parece local.
  */
 export type PublicRequest = IncomingMessage & {
   /** Llego por el puerto publico (lo marca createPublicServer; el cliente no puede fijarlo). */
   esPublico?: boolean;
-  /** Empresa de la ruta publica; las consultas se limitan a sus documentos. */
+  /** Empresa de la ruta (en cualquier puerto); las consultas se limitan a sus documentos. */
   publicTenant?: Tenant;
 };
 
-/** Empresa de la ruta publica, o undefined en el puerto local. */
+/** Empresa de la ruta, o undefined si la peticion no entro por la ruta de una empresa. */
 export const PublicTenant = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): Tenant | undefined =>
     ctx.switchToHttp().getRequest<PublicRequest>().publicTenant,
 );
+
+/**
+ * Primeros segmentos que la app usa en la raiz (controladores, Swagger y carpetas de `public/`).
+ * En el puerto local mandan sobre una `route` igual; en el publico no hay conflicto.
+ */
+export const RESERVADAS: ReadonlySet<string> = new Set([
+  'api',
+  'config',
+  'health',
+  'docs',
+  'docs-json',
+  'docs-yaml',
+  'css',
+  'js',
+  'img',
+  'fonts',
+]);
 
 /** Lo unico accesible bajo la ruta de una empresa (lo que usa el front). */
 const PERMITIDAS: ReadonlyArray<readonly ['GET' | 'POST', RegExp]> = [
@@ -56,8 +75,6 @@ function rutaSegura(path: string): boolean {
 
 export function publicGateway(registry: TenantRegistry) {
   return (req: Request & PublicRequest, res: Response, next: NextFunction) => {
-    if (!req.esPublico) return next();
-
     const noEncontrado = () => {
       res.status(404).type('text/plain').send('No encontrado');
     };
@@ -66,8 +83,11 @@ export function publicGateway(registry: TenantRegistry) {
     const query = corte < 0 ? '' : req.url.slice(corte);
 
     const partes = /^\/([a-z0-9_-]+)(\/.*)?$/.exec(path);
-    const tenant = partes ? registry.findByRuta(partes[1]) : undefined;
-    if (!partes || !tenant) return noEncontrado();
+    const tenant =
+      partes && (req.esPublico || !RESERVADAS.has(partes[1]))
+        ? registry.findByRuta(partes[1])
+        : undefined;
+    if (!partes || !tenant) return req.esPublico ? noEncontrado() : next();
 
     // la ruta es la llave de acceso: que no viaje en el Referer ni se indexe
     res.setHeader('Referrer-Policy', 'no-referrer');

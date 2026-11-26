@@ -38,7 +38,7 @@ export class WhatsAppController {
     @Query('phone') phone?: string,
     @PublicTenant() alcance?: Tenant,
   ): Promise<void> {
-    // en una ruta publica solo se envia al celular registrado del cliente
+    // bajo la ruta de una empresa solo se envia al celular registrado del cliente
     await this.mail.enviarWhatsApp(
       tenant,
       ceId,

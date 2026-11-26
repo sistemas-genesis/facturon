@@ -13,7 +13,7 @@ import { TenantRegistry } from './tenant-registry.service.js';
  * (/api/.../:db/...) identifica a la empresa (su JSON en config/tenants). La empresa queda en el
  * contexto (CLS) para que el logger y los servicios trabajen sobre ella.
  * Sin empresa, deshabilitada o ambigua (mismo nombre de BD en dos empresas) -> 404.
- * En una ruta publica la empresa es la de la ruta: `:db` solo puede ser su BD.
+ * Bajo la ruta de una empresa (/<route>/) la empresa es esa: `:db` solo puede ser su BD.
  */
 @Injectable()
 export class TenantGuard implements CanActivate {

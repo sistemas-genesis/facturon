@@ -3,7 +3,7 @@ import type { Tenant } from './tenant.types.js';
 
 /**
  * Que documentos pertenecen a una empresa: su RUC y, si los define, su establecimiento y punto
- * de emision (admiten lista separada por comas; vacio = todos). Las rutas publicas aplican esto
+ * de emision (admiten lista separada por comas; vacio = todos). Las rutas por empresa aplican esto
  * en el servidor, sin confiar en los filtros que envia el navegador.
  */
 const lista = (valor: string): string[] =>

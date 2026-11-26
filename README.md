@@ -2,7 +2,7 @@
 
 Un solo proceso para todas las empresas. Reemplaza al Express legacy (`../genesis-facturon/src`) con las mismas rutas, entradas y salidas (ver rutas en `CONFIGURACION.md`, seccion 7).
 
-**Puerto local y puerto publico.** El puerto principal escucha solo en `127.0.0.1` (`server.host`) y muestra todas las empresas. Las empresas con `route` en su JSON se publican ademas en `server.publicPort` bajo `host/<route>/`, limitadas a sus documentos; la ruta es la unica llave de acceso (usar un texto aleatorio). No hay usuarios, API keys, `/admin` ni rate limit. Ver `CONFIGURACION.md`.
+**Puerto local y puerto publico.** El puerto principal escucha solo en `127.0.0.1` (`server.host`) y en la raiz muestra todas las empresas. Las empresas con `route` en su JSON tienen ademas su pantalla en `host/<route>/`, limitada a sus documentos, tanto en ese puerto como en `server.publicPort`; en el publico la ruta es la unica llave de acceso (usar un texto aleatorio). No hay usuarios, API keys, `/admin` ni rate limit. Ver `CONFIGURACION.md`.
 
 **Cada empresa es un JSON aislado** (`config/tenants/<slug>.json`) con todo lo suyo: BD, correo, logo, WhatsApp, RIDE, tablas, etc. (como cada elemento de `params.databases[]` del original). La config global `config/app.config.json` es minima: `server` (host, puerto, carpetas, logs) y `defaults` (valores de negocio que toda empresa hereda si su JSON no los define: soap, genesisIp, tablas, whatsapp.baseUrl, SRI, mailTask, RIDE, plantilla de correo). El `.env` es opcional y solo sobrescribe `server`. Ver `CONFIGURACION.md`.
 
@@ -89,7 +89,7 @@ Opcionalmente la empresa puede sobrescribir los `defaults` globales con `soap`, 
 
 - Obligatorios: `slug` (minúsculas, números, `_` o `-`; 2 a 63 caracteres, empieza con letra o número), `ruc` (10 a 13 caracteres), `nombreComercial`, y `db` con sus 5 campos `host`, `port`, `db`, `user`, `pass`.
 - Opcionales con valor por defecto: `enabled` (`true`), `estacion` (`""`), `punto` (`""`).
-- Opcionales sin valor por defecto: `route` (publica la empresa en `host/<route>/`), `logLevel` (`trace|debug|info|warn|error`), `mail`, `mailsDefault` (`{ manual: boolean, mail: string }`), `mailTask`, `logo`, `ride`, `leyenda_catastro`, `subsidio`, `whatsapp` (`{ phoneNumberId, baseUrl }`), `soap`, `genesisIp`, `facturonURL`, `tables` (sobrescriben `defaults`).
+- Opcionales sin valor por defecto: `route` (pantalla propia de la empresa en `host/<route>/`), `logLevel` (`trace|debug|info|warn|error`), `mail`, `mailsDefault` (`{ manual: boolean, mail: string }`), `mailTask`, `logo`, `ride`, `leyenda_catastro`, `subsidio`, `whatsapp` (`{ phoneNumberId, baseUrl }`), `soap`, `genesisIp`, `facturonURL`, `tables` (sobrescriben `defaults`).
 - No se aceptan campos desconocidos: el archivo se rechaza (se conserva la versión válida anterior, si existía).
 - El esquema real está en `src/tenants/tenant.types.ts`; el ejemplo se valida con `npm test` (`src/tenants/tenant.types.spec.ts`).
 

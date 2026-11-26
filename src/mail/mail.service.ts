@@ -23,7 +23,7 @@ import { WhatsAppService, type WhatsAppResult } from './whatsapp.service.js';
 export interface EnvioContext {
   /** Id para correlacionar los registros de una misma ejecucion (tarea programada). */
   correlationId?: string;
-  /** Ruta publica: solo comprobantes de esta empresa. */
+  /** Ruta de empresa: solo sus comprobantes. */
   alcance?: Tenant;
 }
 

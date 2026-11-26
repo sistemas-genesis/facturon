@@ -1,6 +1,6 @@
 # Configuración de FacturON API (multiempresa)
 
-El puerto principal es **solo local** (`127.0.0.1`) y muestra todas las empresas. Las empresas que definen `route` se publican además en un puerto aparte (ver [Acceso público por empresa](#acceso-público-por-empresa)). No hay usuarios, API keys, `/admin`, rate limit ni CORS.
+El puerto principal es **solo local** (`127.0.0.1`) y en la raíz muestra todas las empresas. Las empresas que definen `route` tienen además su propia pantalla en `/<route>/`, en ese puerto y en un puerto público aparte (ver [Acceso por empresa](#acceso-por-empresa)). No hay usuarios, API keys, `/admin`, rate limit ni CORS.
 
 Igual que `genesis-facturon` (donde cada elemento de `params.databases[]` es una empresa), **cada empresa es un JSON aislado con todo lo suyo**. Lo global es mínimo y solo aporta valores por defecto:
 
@@ -177,9 +177,9 @@ Con Gmail (OAuth2), `mail` lleva en lugar de `auth.pass`:
 
 ---
 
-## Acceso público por empresa
+## Acceso por empresa
 
-Solo se publican las empresas habilitadas que tengan `route` en su JSON:
+Las empresas habilitadas que tengan `route` en su JSON tienen su propia pantalla en `/<route>/`:
 
 ```json
 { "slug": "mi-empresa", "route": "mi-empresa-9f3c1a7b2e5d4c80a1b6", "...": "..." }
@@ -187,13 +187,16 @@ Solo se publican las empresas habilitadas que tengan `route` en su JSON:
 
 | Puerto | Qué se ve |
 |---|---|
-| `server.port` (local) | Todo: raíz, todas las empresas, `/config` y todas las rutas |
+| `server.port` (local) | `/<route>/`: lo mismo que en el público. Cualquier otra URL: todo (raíz, todas las empresas, `/config` y todas las rutas) |
 | `server.publicPort` | Solo `/<route>/`: la pantalla de esa empresa y sus búsquedas, XML, RIDE, PDF, correo y WhatsApp. Lo demás es 404 |
 
-- **La ruta es la única llave de acceso.** Quien la conozca puede ver y enviar los documentos de esa empresa. Usar un texto aleatorio: `node -e "console.log(require('crypto').randomBytes(12).toString('hex'))"`. Para revocar un enlace basta cambiar `route` (se aplica sin reiniciar).
+- **En el puerto público la ruta es la única llave de acceso.** Quien la conozca puede ver y enviar los documentos de esa empresa. Usar un texto aleatorio: `node -e "console.log(require('crypto').randomBytes(12).toString('hex'))"`. Para revocar un enlace basta cambiar `route` (se aplica sin reiniciar).
 - `route`: 3 a 63 caracteres (`a-z`, `0-9`, `_`, `-`). Si dos empresas habilitadas repiten la ruta, no se publica ninguna (queda en `logs/_system/`).
+- No usar como `route` un nombre que la app ya ocupa: `api`, `config`, `health`, `docs`, `docs-json`, `docs-yaml`, `css`, `js`, `img`, `fonts`. En el puerto local esas URL siguen siendo de la app y la empresa no queda limitada ahí.
+- En el puerto local, una URL cuya ruta no corresponde a ninguna empresa (mal escrita, con mayúsculas, sin `route`, repetida o deshabilitada) no da 404: se atiende como antes, sin limitar. Para comprobar una ruta, la pantalla debe mostrar la empresa fija, sin selector.
+- El alcance en el puerto local no es un control de acceso: desde la raíz se siguen viendo todas las empresas.
 - El servidor limita cada consulta al RUC de la empresa y, si los define, a su `estacion` y `punto` (admiten lista separada por comas). Con `estacion` vacía ve todos los establecimientos de ese RUC.
-- Por el puerto público, WhatsApp solo envía al celular registrado del cliente (se ignora `?phone=`).
+- Bajo `/<route>/`, WhatsApp solo envía al celular registrado del cliente (se ignora `?phone=`).
 
 **Despliegue.** El proxy (con HTTPS) debe apuntar **solo** a `publicPort` y reenviar la ruta sin cambiarla. Nunca exponer `port`. Configurar en el proxy un límite de peticiones y de tamaño de body (la app acepta hasta `bodyLimit`), y tener en cuenta que sus logs de acceso contienen las rutas.
 
@@ -260,7 +263,7 @@ Consulta: abrir directamente los archivos de `logs/<slug>/` (por ejemplo `tail -
 
 ## 6. Rutas (paridad con genesis-facturon)
 
-Tabla del puerto local. El puerto público solo ofrece el subconjunto descrito en [Acceso público por empresa](#acceso-público-por-empresa).
+Tabla del puerto local sin ruta de empresa. Bajo `/<route>/` (y en el puerto público) solo está el subconjunto descrito en [Acceso por empresa](#acceso-por-empresa).
 
 Mismas rutas, entradas y formatos que el Express original; las rutas con `:db` pasan por `TenantGuard` (empresa por BD, 404 si no existe o es ambigua).
 

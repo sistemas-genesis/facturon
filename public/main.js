@@ -69,11 +69,11 @@ app.controller('main', ($scope, $http,  $window) =>
 		}],
 
 	}
-	// rutas relativas: la misma pantalla sirve en local y bajo host/<ruta>/
+	// rutas relativas: la misma pantalla sirve en la raiz y bajo host/<route>/
 	$http.get('api/params/empresas').success(async res => {
 		$scope.empresas = res;
 
-		// ruta publica de una empresa: queda elegida y sin selector
+		// ruta de una empresa: queda elegida y sin selector
 		if (res.length == 1 && res[0].rutaPublica) {
 			$scope.datum.empresa = [res[0]];
 			$scope.datum.unica = true;

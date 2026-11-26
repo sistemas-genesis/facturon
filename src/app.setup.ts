@@ -9,7 +9,7 @@ import { TenantRegistry } from './tenants/tenant-registry.service.js';
 /** Shared by main.ts and the e2e tests so both run the same HTTP pipeline. */
 export function configureApp(app: NestExpressApplication): AppConfig {
   const config = app.get<AppConfig>(APP_CONFIG);
-  // primero: lo no permitido en el puerto publico se rechaza antes de leer el body
+  // primero: lo no permitido (puerto publico o ruta de empresa) se rechaza antes de leer el body
   app.use(publicGateway(app.get(TenantRegistry)));
   // el servicio original aceptaba cuerpos de hasta 500mb (XML grandes, firmas en base64)
   app.useBodyParser('json', { limit: config.bodyLimit });
