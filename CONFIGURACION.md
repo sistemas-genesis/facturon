@@ -1,6 +1,6 @@
 # Configuración de FacturON API (multiempresa)
 
-El puerto principal es **solo local** (`127.0.0.1`) y muestra todas las empresas. Las empresas que definen `ruta` se publican además en un puerto aparte (ver [Acceso público por empresa](#acceso-público-por-empresa)). No hay usuarios, API keys, `/admin`, rate limit ni CORS.
+El puerto principal es **solo local** (`127.0.0.1`) y muestra todas las empresas. Las empresas que definen `route` se publican además en un puerto aparte (ver [Acceso público por empresa](#acceso-público-por-empresa)). No hay usuarios, API keys, `/admin`, rate limit ni CORS.
 
 Igual que `genesis-facturon` (donde cada elemento de `params.databases[]` es una empresa), **cada empresa es un JSON aislado con todo lo suyo**. Lo global es mínimo y solo aporta valores por defecto:
 
@@ -179,19 +179,19 @@ Con Gmail (OAuth2), `mail` lleva en lugar de `auth.pass`:
 
 ## Acceso público por empresa
 
-Solo se publican las empresas habilitadas que tengan `ruta` en su JSON:
+Solo se publican las empresas habilitadas que tengan `route` en su JSON:
 
 ```json
-{ "slug": "mi-empresa", "ruta": "mi-empresa-9f3c1a7b2e5d4c80a1b6", "...": "..." }
+{ "slug": "mi-empresa", "route": "mi-empresa-9f3c1a7b2e5d4c80a1b6", "...": "..." }
 ```
 
 | Puerto | Qué se ve |
 |---|---|
 | `server.port` (local) | Todo: raíz, todas las empresas, `/config` y todas las rutas |
-| `server.publicPort` | Solo `/<ruta>/`: la pantalla de esa empresa y sus búsquedas, XML, RIDE, PDF, correo y WhatsApp. Lo demás es 404 |
+| `server.publicPort` | Solo `/<route>/`: la pantalla de esa empresa y sus búsquedas, XML, RIDE, PDF, correo y WhatsApp. Lo demás es 404 |
 
-- **La ruta es la única llave de acceso.** Quien la conozca puede ver y enviar los documentos de esa empresa. Usar un texto aleatorio: `node -e "console.log(require('crypto').randomBytes(12).toString('hex'))"`. Para revocar un enlace basta cambiar `ruta` (se aplica sin reiniciar).
-- `ruta`: 3 a 63 caracteres (`a-z`, `0-9`, `_`, `-`). Si dos empresas habilitadas repiten la ruta, no se publica ninguna (queda en `logs/_system/`).
+- **La ruta es la única llave de acceso.** Quien la conozca puede ver y enviar los documentos de esa empresa. Usar un texto aleatorio: `node -e "console.log(require('crypto').randomBytes(12).toString('hex'))"`. Para revocar un enlace basta cambiar `route` (se aplica sin reiniciar).
+- `route`: 3 a 63 caracteres (`a-z`, `0-9`, `_`, `-`). Si dos empresas habilitadas repiten la ruta, no se publica ninguna (queda en `logs/_system/`).
 - El servidor limita cada consulta al RUC de la empresa y, si los define, a su `estacion` y `punto` (admiten lista separada por comas). Con `estacion` vacía ve todos los establecimientos de ese RUC.
 - Por el puerto público, WhatsApp solo envía al celular registrado del cliente (se ignora `?phone=`).
 

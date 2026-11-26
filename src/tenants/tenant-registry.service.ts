@@ -75,7 +75,7 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
    * ninguna (no se adivina cual).
    */
   findByRuta(ruta: string): Tenant | undefined {
-    const found = this.list().filter((t) => t.enabled && t.ruta === ruta);
+    const found = this.list().filter((t) => t.enabled && t.route === ruta);
     return found.length === 1 ? found[0] : undefined;
   }
 
@@ -175,8 +175,8 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
 
     const rutas = new Map<string, string[]>();
     for (const t of next.values())
-      if (t.enabled && t.ruta)
-        rutas.set(t.ruta, [...(rutas.get(t.ruta) ?? []), t.slug]);
+      if (t.enabled && t.route)
+        rutas.set(t.route, [...(rutas.get(t.route) ?? []), t.slug]);
     for (const slugs of rutas.values())
       if (slugs.length > 1)
         sys.error(

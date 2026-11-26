@@ -86,7 +86,7 @@ describe('rutas publicas por empresa (e2e)', () => {
         JSON.stringify(empresa(slug, extra)),
       );
     guardar('alfa', {
-      ruta: RUTA,
+      route: RUTA,
       estacion: '001',
       punto: '001',
       mail: {
@@ -97,9 +97,9 @@ describe('rutas publicas por empresa (e2e)', () => {
     });
     // misma BD que alfa y sin ruta: nunca debe salir
     guardar('beta', { ruc: RUC_AJENO });
-    guardar('rep1', { ruta: 'repetida' });
-    guardar('rep2', { ruta: 'repetida' });
-    guardar('apagada', { ruta: 'apagada-123', enabled: false });
+    guardar('rep1', { route: 'repetida' });
+    guardar('rep2', { route: 'repetida' });
+    guardar('apagada', { route: 'apagada-123', enabled: false });
 
     const { AppModule } = await import('../src/app.module.js');
     const { configureApp } = await import('../src/app.setup.js');

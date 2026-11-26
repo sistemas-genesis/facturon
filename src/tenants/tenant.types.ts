@@ -21,14 +21,14 @@ export const tenantSchema = z
       .regex(/^[a-z0-9][a-z0-9_-]{1,62}$/, 'slug: minusculas, numeros, _ o -'),
     enabled: z.boolean().default(true),
     /**
-     * Segmento de URL con el que la empresa se publica (host/<ruta>/) en el puerto publico.
-     * Sin `ruta` la empresa solo es accesible en local. Quien conozca la ruta ve sus documentos.
+     * Segmento de URL con el que la empresa se publica (host/<route>/) en el puerto publico.
+     * Sin `route` la empresa solo es accesible en local. Quien conozca la ruta ve sus documentos.
      */
-    ruta: z
+    route: z
       .string()
       .regex(
         /^[a-z0-9][a-z0-9_-]{2,62}$/,
-        'ruta: 3 a 63 minusculas, numeros, _ o -',
+        'route: 3 a 63 minusculas, numeros, _ o -',
       )
       .optional(),
     ruc: z.string().min(10).max(13),

@@ -6,7 +6,7 @@ import type { TenantRegistry } from '../tenants/tenant-registry.service.js';
 import type { Tenant } from '../tenants/tenant.types.js';
 
 /**
- * Acceso publico por empresa: `host/<ruta>/...` en un puerto aparte (server.publicPort).
+ * Acceso publico por empresa: `host/<route>/...` en un puerto aparte (server.publicPort).
  *
  * El puerto local sigue igual (todas las empresas). Por el puerto publico solo pasa lo que esta en
  * PERMITIDAS, bajo la ruta de una empresa; todo lo demas es 404. La distincion se hace por el
