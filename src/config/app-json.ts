@@ -68,6 +68,9 @@ export const appJsonSchema = z
         /** Solo local por defecto: el servidor escucha unicamente en esta interfaz. */
         host: z.string().min(1).default('127.0.0.1'),
         port: z.number().int().positive().default(3090),
+        /** Interfaz y puerto de las rutas publicas por empresa (campo `ruta`). 0 = no se abre. */
+        publicHost: z.string().min(1).default('127.0.0.1'),
+        publicPort: z.number().int().min(0).default(3091),
         tenantsDir: z.string().default('./config/tenants'),
         logsDir: z.string().default('./logs'),
         logLevel: logLevel.default('info'),

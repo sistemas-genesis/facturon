@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { PublicTenant } from '../public-access/public-gateway.js';
 import { CurrentTenant } from '../tenants/current-tenant.decorator.js';
 import { TenantGuard } from '../tenants/tenant.guard.js';
 import type { Tenant } from '../tenants/tenant.types.js';
@@ -30,6 +31,7 @@ export class DocumentosController {
     @Param('start') start: string,
     @Param('end') end: string,
     @Body() body: BusquedaDocumentosDto,
+    @PublicTenant() alcance?: Tenant,
   ) {
     return this.documentos.buscarPorComprador(
       tenant,
@@ -37,6 +39,7 @@ export class DocumentosController {
       start,
       end,
       body,
+      alcance,
     );
   }
 
@@ -47,13 +50,18 @@ export class DocumentosController {
     @Param('start') start: string,
     @Param('end') end: string,
     @Body() body: BusquedaDocumentosDto,
+    @PublicTenant() alcance?: Tenant,
   ) {
-    return this.documentos.buscarTodos(tenant, start, end, body);
+    return this.documentos.buscarTodos(tenant, start, end, body, alcance);
   }
 
   @Get('getXmlById/:db/:id')
   @Header('Content-Type', 'application/xml; charset=utf-8')
-  getXmlById(@CurrentTenant() tenant: Tenant, @Param('id') id: string) {
-    return this.documentos.xmlPorId(tenant, id);
+  getXmlById(
+    @CurrentTenant() tenant: Tenant,
+    @Param('id') id: string,
+    @PublicTenant() alcance?: Tenant,
+  ) {
+    return this.documentos.xmlPorId(tenant, id, alcance);
   }
 }

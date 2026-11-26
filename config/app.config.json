@@ -2,6 +2,8 @@
   "server": {
     "host": "127.0.0.1",
     "port": 3090,
+    "publicHost": "127.0.0.1",
+    "publicPort": 3091,
     "tenantsDir": "./config/tenants",
     "logsDir": "./logs",
     "logLevel": "info",

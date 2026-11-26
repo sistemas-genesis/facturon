@@ -3,8 +3,12 @@ import { LegacyError } from '../common/legacy-error.js';
 import { sqlInt, sqlStr } from '../database/sql.util.js';
 import { Row, SybaseService } from '../database/sybase.service.js';
 import { TenantLoggerService } from '../logger/tenant-logger.service.js';
+import { condicionEmpresa } from '../tenants/tenant-scope.js';
 import type { Tenant } from '../tenants/tenant.types.js';
 import type { BusquedaDocumentosDto } from './dto.js';
+
+const limite = (alcance?: Tenant): string =>
+  alcance ? condicionEmpresa(alcance) : '';
 
 /** Condiciones comunes de empresa/estacion/punto/tipo (las mismas del legacy). */
 function filtros(b: BusquedaDocumentosDto): string {
@@ -47,6 +51,7 @@ export class DocumentosService {
     start: string,
     end: string,
     b: BusquedaDocumentosDto,
+    alcance?: Tenant,
   ): Promise<Row[]> {
     const fecha = this.campoFecha(b);
     const ced = sqlStr(cedulaRuc);
@@ -59,7 +64,8 @@ export class DocumentosService {
       `  AND DATE(${fecha}) >= ${sqlStr(start)} ` +
       `  AND DATE(${fecha}) <= ${sqlStr(end)} ` +
       `  AND ruc_comprador <> '9999999999999' ` +
-      filtros(b);
+      filtros(b) +
+      limite(alcance);
     return this.logger.audited(
       tenant,
       'documentos.buscar',
@@ -74,13 +80,15 @@ export class DocumentosService {
     start: string,
     end: string,
     b: BusquedaDocumentosDto,
+    alcance?: Tenant,
   ): Promise<Row[]> {
     const fecha = this.campoFecha(b);
     const query =
       COLUMNAS +
       `WHERE DATE(${fecha}) >= ${sqlStr(start)} ` +
       ` AND DATE(${fecha}) <= ${sqlStr(end)} ` +
-      filtros(b);
+      filtros(b) +
+      limite(alcance);
     return this.logger.audited(
       tenant,
       'documentos.buscarTodos',
@@ -90,8 +98,12 @@ export class DocumentosService {
   }
 
   /** XML guardado del comprobante, saneado para que el navegador pueda parsearlo. */
-  async xmlPorId(tenant: Tenant, id: string): Promise<string> {
-    const query = `SELECT TOP 1 ce_xml FROM ce_comprobante WHERE ce_id = ${sqlInt(id, 'id')}`;
+  async xmlPorId(
+    tenant: Tenant,
+    id: string,
+    alcance?: Tenant,
+  ): Promise<string> {
+    const query = `SELECT TOP 1 ce_xml FROM ce_comprobante WHERE ce_id = ${sqlInt(id, 'id')}${limite(alcance)}`;
     let rows: Row[];
     try {
       rows = await this.logger.audited(

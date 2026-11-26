@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { PublicTenant } from '../public-access/public-gateway.js';
 import { CurrentTenant } from '../tenants/current-tenant.decorator.js';
 import { TenantGuard } from '../tenants/tenant.guard.js';
 import type { Tenant } from '../tenants/tenant.types.js';
@@ -17,8 +18,9 @@ export class MailController {
     @CurrentTenant() tenant: Tenant,
     @Param('ce_id') ceId: string,
     @Param('mails') mails: string,
+    @PublicTenant() alcance?: Tenant,
   ): Promise<void> {
-    await this.mail.enviar(tenant, ceId, mails);
+    await this.mail.enviar(tenant, ceId, mails, { alcance });
   }
 }
 
@@ -34,7 +36,14 @@ export class WhatsAppController {
     @CurrentTenant() tenant: Tenant,
     @Param('ce_id') ceId: string,
     @Query('phone') phone?: string,
+    @PublicTenant() alcance?: Tenant,
   ): Promise<void> {
-    await this.mail.enviarWhatsApp(tenant, ceId, phone);
+    // en una ruta publica solo se envia al celular registrado del cliente
+    await this.mail.enviarWhatsApp(
+      tenant,
+      ceId,
+      alcance ? undefined : phone,
+      alcance,
+    );
   }
 }

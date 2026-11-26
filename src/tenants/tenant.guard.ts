@@ -13,6 +13,7 @@ import { TenantRegistry } from './tenant-registry.service.js';
  * (/api/.../:db/...) identifica a la empresa (su JSON en config/tenants). La empresa queda en el
  * contexto (CLS) para que el logger y los servicios trabajen sobre ella.
  * Sin empresa, deshabilitada o ambigua (mismo nombre de BD en dos empresas) -> 404.
+ * En una ruta publica la empresa es la de la ruta: `:db` solo puede ser su BD.
  */
 @Injectable()
 export class TenantGuard implements CanActivate {
@@ -24,8 +25,15 @@ export class TenantGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
     const db = req.params?.db;
-    const found = db ? this.registry.findByDb(String(db)) : [];
-    const tenant = this.elegir(found, req.body?.empresas);
+    const publica: Tenant | undefined = req.publicTenant;
+    const tenant = publica
+      ? publica.db.db === db
+        ? publica
+        : undefined
+      : this.elegir(
+          db ? this.registry.findByDb(String(db)) : [],
+          req.body?.empresas,
+        );
     if (!tenant || !tenant.enabled)
       throw new NotFoundException('Empresa no encontrada');
 

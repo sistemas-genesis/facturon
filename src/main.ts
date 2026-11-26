@@ -6,6 +6,7 @@ import {
   SYSTEM_SLUG,
   TenantLoggerService,
 } from './logger/tenant-logger.service.js';
+import { createPublicServer } from './public-access/public-gateway.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -23,6 +24,24 @@ async function bootstrap() {
       { event: 'app.started', host: config.host, port: config.port },
       `FacturON API escuchando en ${config.host}:${config.port}`,
     );
+
+  if (config.publicPort > 0) {
+    const publico = createPublicServer(app);
+    await new Promise<void>((resolve, reject) => {
+      publico.once('error', reject);
+      publico.listen(config.publicPort, config.publicHost, resolve);
+    });
+    logger
+      .forTenant(SYSTEM_SLUG)
+      .info(
+        {
+          event: 'app.public_started',
+          host: config.publicHost,
+          port: config.publicPort,
+        },
+        `Rutas publicas por empresa en ${config.publicHost}:${config.publicPort}`,
+      );
+  }
 }
 
 bootstrap().catch((err) => {

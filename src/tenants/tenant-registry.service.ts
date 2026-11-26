@@ -70,6 +70,15 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
     return this.tenants.get(slug);
   }
 
+  /**
+   * Empresa publicada en esa ruta. Solo habilitadas; si dos comparten la ruta no se publica
+   * ninguna (no se adivina cual).
+   */
+  findByRuta(ruta: string): Tenant | undefined {
+    const found = this.list().filter((t) => t.enabled && t.ruta === ruta);
+    return found.length === 1 ? found[0] : undefined;
+  }
+
   /** Puede haber mas de una empresa con el mismo nombre de BD en hosts distintos: el llamador decide. */
   findByDb(db: string): Tenant[] {
     return this.list().filter((t) => t.db.db === db);
@@ -163,6 +172,17 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
         );
     for (const t of next.values())
       if (t.logLevel) this.logger.setLevel(t.slug, t.logLevel);
+
+    const rutas = new Map<string, string[]>();
+    for (const t of next.values())
+      if (t.enabled && t.ruta)
+        rutas.set(t.ruta, [...(rutas.get(t.ruta) ?? []), t.slug]);
+    for (const slugs of rutas.values())
+      if (slugs.length > 1)
+        sys.error(
+          { event: 'tenant.ruta_duplicada', slugs },
+          `Ruta repetida, no se publica ninguna de: ${slugs.join(', ')}`,
+        );
 
     this.tenants = next;
     sys.info(

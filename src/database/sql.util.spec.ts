@@ -7,6 +7,10 @@ describe('sql.util', () => {
     expect(sqlStr('a\u0000b')).toBe("'ab'");
     expect(sqlStr(undefined)).toBe("''");
   });
+  it('sqlStr duplica la barra invertida para que no escape la comilla', () => {
+    expect(sqlStr("x\\' OR 1=1 --")).toBe("'x\\\\'' OR 1=1 --'");
+    expect(sqlStr('a\\nb')).toBe("'a\\\\nb'");
+  });
   it('sqlInt solo acepta enteros', () => {
     expect(sqlInt('123')).toBe('123');
     expect(() => sqlInt('1 OR 1=1')).toThrow();

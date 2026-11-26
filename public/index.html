@@ -64,7 +64,11 @@
           <input id="end" type="date" ng-model="datum.end" required>
           <label for="end" class="active">Hasta</label>
         </div>
-		<div class="input-field col s12 m4 empresa-picker">
+		<div class="input-field col s12 m4" ng-show="datum.unica">
+			<input id="empresa-unica" type="text" placeholder="Empresa" ng-value="datum.empresa[0].empresa" readonly>
+			<label for="empresa-unica" class="active">Empresa</label>
+		</div>
+		<div class="input-field col s12 m4 empresa-picker" ng-show="!datum.unica">
 			<input id="empresa" type="text" ng-model="empresaFilter" ng-focus="empresaOpen = true" placeholder="Buscar empresa..." autocomplete="off">
 			<label for="empresa" class="active">Empresa ({{datum.empresa.length}}/{{empresas.length}})</label>
 			<div class="empresa-chips">

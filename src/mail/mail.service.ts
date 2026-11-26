@@ -14,6 +14,7 @@ import { Row, SybaseService } from '../database/sybase.service.js';
 import { TenantLoggerService } from '../logger/tenant-logger.service.js';
 import { TenantContext } from '../tenants/tenant-context.service.js';
 import { TenantRegistry } from '../tenants/tenant-registry.service.js';
+import { condicionEmpresa } from '../tenants/tenant-scope.js';
 import { TenantSettings } from '../tenants/tenant-settings.service.js';
 import type { Tenant } from '../tenants/tenant.types.js';
 import { RideService } from '../ride/ride.service.js';
@@ -22,6 +23,8 @@ import { WhatsAppService, type WhatsAppResult } from './whatsapp.service.js';
 export interface EnvioContext {
   /** Id para correlacionar los registros de una misma ejecucion (tarea programada). */
   correlationId?: string;
+  /** Ruta publica: solo comprobantes de esta empresa. */
+  alcance?: Tenant;
 }
 
 @Injectable()
@@ -49,7 +52,7 @@ export class MailService {
   ): Promise<void> {
     const id = sqlInt(ceId, 'ce_id');
     const corr = ctx.correlationId ? { correlationId: ctx.correlationId } : {};
-    const query = this.comprobanteQuery(id);
+    const query = this.comprobanteQuery(id, ctx.alcance);
 
     await this.db.withConnection(dbTenant, async (conn) => {
       const rows = await conn.query<Row>(query);
@@ -68,7 +71,8 @@ export class MailService {
       const tipo = tipoFromXml(xml);
       const it = xml[root].infoTributaria[0];
       // la empresa que envia es la dueña del RUC emisor del XML
-      const emisor = this.registry.selectByRuc(it.ruc[0]) ?? dbTenant;
+      const emisor =
+        ctx.alcance ?? this.registry.selectByRuc(it.ruc[0]) ?? dbTenant;
       this.tenantContext.bind(emisor);
       const secuencial = `${it.estab[0]}-${it.ptoEmi[0]}-${it.secuencial[0]}`;
       const base = {
@@ -87,7 +91,12 @@ export class MailService {
           throw new Error('La empresa no tiene configurado el bloque "mail"');
 
         pdfPath = (
-          await this.ride.generate(tipo, row.ce_xml, row.fecha_autorizacion)
+          await this.ride.generate(
+            tipo,
+            row.ce_xml,
+            row.fecha_autorizacion,
+            ctx.alcance,
+          )
         ).path;
 
         const mailCfg = await this.resolveTransport(emisor.mail);
@@ -163,11 +172,11 @@ export class MailService {
     });
   }
 
-  private comprobanteQuery(id: string): string {
+  private comprobanteQuery(id: string, alcance?: Tenant): string {
     return `SELECT ce_xml,fecha_autorizacion, numero_autorizacion, xml_autorizado, web_clear_special(nombre_comprador) nombre_comprador,
     empresa,
     (case when ce_comprobante.tipo_comprobante='FV' OR ce_comprobante.tipo_comprobante='NC' OR ce_comprobante.tipo_comprobante='GR'  then  (SELECT first cl.telefono  FROM in_cliente  cl WHERE cl.cedula_ruc = ruc_comprador AND cl.empresa = ce_comprobante.empresa  ) else (SELECT first pl.telefono  FROM in_proveedor  pl WHERE pl.cedula = ruc_comprador AND pl.empresa = ce_comprobante.empresa  ) end ) as telefono
-  FROM ce_comprobante WHERE ce_id = ${id}`;
+  FROM ce_comprobante WHERE ce_id = ${id}${alcance ? condicionEmpresa(alcance) : ''}`;
   }
 
   /** Marca un comprobante como ya notificado (lo usa la tarea programada). */
@@ -274,9 +283,13 @@ export class MailService {
     dbTenant: Tenant,
     ceId: string,
     phoneOverride?: string,
+    alcance?: Tenant,
   ): Promise<void> {
     const id = sqlInt(ceId, 'ce_id');
-    const rows = await this.db.query<Row>(dbTenant, this.comprobanteQuery(id));
+    const rows = await this.db.query<Row>(
+      dbTenant,
+      this.comprobanteQuery(id, alcance),
+    );
     const row = rows[0];
     if (!row) throw new NotFoundException('Comprobante no encontrado');
 
@@ -284,7 +297,8 @@ export class MailService {
     const root = Object.keys(xml)[0];
     const tipo = tipoFromXml(xml);
     const it = xml[root].infoTributaria[0];
-    const emisor = this.registry.selectByRuc(it.ruc[0]) ?? dbTenant;
+    const emisor =
+      alcance ?? this.registry.selectByRuc(it.ruc[0]) ?? dbTenant;
     this.tenantContext.bind(emisor);
     const secuencial = `${it.estab[0]}-${it.ptoEmi[0]}-${it.secuencial[0]}`;
     const base = {
@@ -298,7 +312,12 @@ export class MailService {
     try {
       if (!tipo) throw new Error(`Tipo de comprobante no soportado: ${root}`);
       const pdfPath = (
-        await this.ride.generate(tipo, row.ce_xml, row.fecha_autorizacion)
+        await this.ride.generate(
+          tipo,
+          row.ce_xml,
+          row.fecha_autorizacion,
+          alcance,
+        )
       ).path;
       res = await this.sendWhatsApp(
         emisor,

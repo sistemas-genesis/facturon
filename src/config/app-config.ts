@@ -10,6 +10,10 @@ export interface AppConfig {
   /** Interfaz de escucha. 127.0.0.1 = solo esta maquina. */
   host: string;
   port: number;
+  /** Interfaz de las rutas publicas por empresa. */
+  publicHost: string;
+  /** Puerto de las rutas publicas por empresa; 0 = no se abre. */
+  publicPort: number;
   /** Carpeta con un JSON por empresa (ruta tal cual viene del entorno). */
   tenantsDir: string;
   /** Carpeta raiz de logs: logs/<slug>/app-YYYY-MM-DD.log */
@@ -31,6 +35,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('production'),
   PORT: z.coerce.number().int().positive().default(3090),
   API_HOST: z.string().min(1).default('127.0.0.1'),
+  PUBLIC_HOST: z.string().min(1).default('127.0.0.1'),
+  PUBLIC_PORT: z.coerce.number().int().min(0).default(3091),
   TENANTS_DIR: z.string().default('./config/tenants'),
   LOGS_DIR: z.string().default('./logs'),
   LOG_LEVEL: z
@@ -51,6 +57,8 @@ export function envFromServerJson(server: AppJson['server']): Env {
   return {
     PORT: String(server.port),
     API_HOST: server.host,
+    PUBLIC_HOST: server.publicHost,
+    PUBLIC_PORT: String(server.publicPort),
     TENANTS_DIR: server.tenantsDir,
     LOGS_DIR: server.logsDir,
     LOG_LEVEL: server.logLevel,
@@ -79,6 +87,8 @@ export function parseConfig(env: Env): AppConfig {
     nodeEnv: v.NODE_ENV,
     port: v.PORT,
     host: v.API_HOST,
+    publicHost: v.PUBLIC_HOST,
+    publicPort: v.PUBLIC_PORT,
     tenantsDir: v.TENANTS_DIR,
     logsDir: v.LOGS_DIR,
     logLevel: v.LOG_LEVEL,

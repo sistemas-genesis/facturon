@@ -35,6 +35,23 @@ export class ParamsService {
       }));
   }
 
+  /** Lo mismo para una ruta publica: solo esa empresa y sin datos del servidor. */
+  empresaPublica(t: Tenant) {
+    return [
+      {
+        slug: t.slug,
+        db: t.db.db,
+        host: '',
+        ruc: t.ruc,
+        empresa: t.nombreComercial,
+        estacion: t.estacion,
+        punto: t.punto,
+        mailsDefault: t.mailsDefault,
+        rutaPublica: true,
+      },
+    ];
+  }
+
   publicip() {
     return { ip: this.publicIp.ip };
   }

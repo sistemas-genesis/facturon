@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   BadRequestException,
+  NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import bwipjs from 'bwip-js';
@@ -16,6 +17,7 @@ import { parseXml, type RideTipo } from '../common/sri-xml.js';
 import { TenantLoggerService } from '../logger/tenant-logger.service.js';
 import { TenantContext } from '../tenants/tenant-context.service.js';
 import { TenantRegistry } from '../tenants/tenant-registry.service.js';
+import { claveDeEmpresa, emisorDeEmpresa } from '../tenants/tenant-scope.js';
 import { TenantSettings } from '../tenants/tenant-settings.service.js';
 import type { Tenant } from '../tenants/tenant.types.js';
 import {
@@ -83,11 +85,13 @@ export class RideService implements OnModuleInit {
   /**
    * Genera el PDF del RIDE a partir del XML. La empresa se identifica por el RUC (y
    * establecimiento/punto) del propio XML y queda registrada en el contexto del request.
+   * Con `alcance` (ruta publica) el XML y su clave de acceso deben ser de esa empresa.
    */
   async generate(
     tipo: RideTipo,
     xml: string,
     fechaAutorizacion: string,
+    alcance?: Tenant,
   ): Promise<RideResult> {
     const spec = BUILDERS[tipo];
     let parsed: Record<string, any>;
@@ -104,11 +108,18 @@ export class RideService implements OnModuleInit {
       );
 
     const it = node.infoTributaria[0];
-    const tenant = this.registry.selectByRuc(
-      it.ruc?.[0],
-      it.estab?.[0],
-      it.ptoEmi?.[0],
-    );
+    if (
+      alcance &&
+      !(
+        emisorDeEmpresa(alcance, it.ruc?.[0], it.estab?.[0], it.ptoEmi?.[0]) &&
+        // la clave da nombre al PDF: sin esto se podria pisar el de otra empresa
+        claveDeEmpresa(alcance, it.claveAcceso?.[0])
+      )
+    )
+      throw new NotFoundException('Documento no encontrado');
+    const tenant =
+      alcance ??
+      this.registry.selectByRuc(it.ruc?.[0], it.estab?.[0], it.ptoEmi?.[0]);
     if (!tenant)
       throw new HttpException(
         `No hay empresa configurada para el RUC ${it.ruc?.[0]}`,

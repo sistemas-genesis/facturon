@@ -69,8 +69,19 @@ app.controller('main', ($scope, $http,  $window) =>
 		}],
 
 	}
-	$http.get('/api/params/empresas').success(async res => {
+	// rutas relativas: la misma pantalla sirve en local y bajo host/<ruta>/
+	$http.get('api/params/empresas').success(async res => {
 		$scope.empresas = res;
+
+		// ruta publica de una empresa: queda elegida y sin selector
+		if (res.length == 1 && res[0].rutaPublica) {
+			$scope.datum.empresa = [res[0]];
+			$scope.datum.unica = true;
+			setTimeout(() => {
+				$('select').material_select();
+			}, 200);
+			return;
+		}
 
 		var publicip = '';
 		$scope.datum.isPublic = false;
@@ -205,7 +216,7 @@ app.controller('main', ($scope, $http,  $window) =>
 	
 
         $scope.data = [];
-        var url = $scope.datum.all ?  '/api/documentoLike/'+document.getElementById('start').value+'&'+document.getElementById('end').value+'&'  : '/api/documento/'+$scope.datum.cedula_ruc+'&'+document.getElementById('start').value+'&'+document.getElementById('end').value+'&';
+        var url = $scope.datum.all ?  'api/documentoLike/'+document.getElementById('start').value+'&'+document.getElementById('end').value+'&'  : 'api/documento/'+$scope.datum.cedula_ruc+'&'+document.getElementById('start').value+'&'+document.getElementById('end').value+'&';
         databases.forEach(async i => {
 			$http.post(url+i.db, {empresas,estacion,punto, tipos, params:{fecha_autorizacion: $scope.datum.fecha_autorizacion}})
 			.success(res => {
@@ -232,7 +243,7 @@ app.controller('main', ($scope, $http,  $window) =>
 		if (!row || !row.ce_id) { Materialize.toast('No hay ce_id', 1500, 'red'); return; }
 		const db = row.origin;
 
-		const url = `/api/getXmlById/${encodeURIComponent(db)}/${encodeURIComponent(row.ce_id)}`;
+		const url = `api/getXmlById/${encodeURIComponent(db)}/${encodeURIComponent(row.ce_id)}`;
 		fetch(url).then(async r => {
 			if (!r.ok) return Herramientas.Notificar('XML no disponible');
 			const txt = await r.text();
@@ -252,7 +263,7 @@ app.controller('main', ($scope, $http,  $window) =>
 
 			const db = row.origin;
 
-			const resXml = await fetch(`/api/getXmlById/${encodeURIComponent(db)}/${encodeURIComponent(row.ce_id)}`);
+			const resXml = await fetch(`api/getXmlById/${encodeURIComponent(db)}/${encodeURIComponent(row.ce_id)}`);
 			if (!resXml.ok) { Materialize.toast('XML no disponible', 1500, 'orange'); return; }
 			var xml = await resXml.text();
 
@@ -277,11 +288,11 @@ app.controller('main', ($scope, $http,  $window) =>
 					tipo = 'retencion2';
 			}
 			const fechaAut = row.fecha_autorizacion || '';
-			const resRide = await $http.post(`/api/documento/ride/${tipo}/${fechaAut}`, { xml });
+			const resRide = await $http.post(`api/documento/ride/${tipo}/${fechaAut}`, { xml });
 
 			const fileName = (resRide && resRide.data) ? resRide.data : resRide; 
 			if (!fileName) { Materialize.toast('No se obtuvo el PDF', 1500, 'orange'); return; }
-			window.open(escape(`/api/pdf/${fileName}`), '_blank');
+			window.open(escape(`api/pdf/${fileName}`), '_blank');
 		} catch (err) {
 			console.error(err);
 			Materialize.toast('Error al generar el PDF', 1500, 'red');
@@ -355,7 +366,7 @@ app.controller('main', ($scope, $http,  $window) =>
 
 			if (!xml || !xml.trim()) {
 				const db = row.origin;
-				const resXml = await fetch(`/api/getXmlById/${encodeURIComponent(db)}/${encodeURIComponent(row.ce_id)}`);
+				const resXml = await fetch(`api/getXmlById/${encodeURIComponent(db)}/${encodeURIComponent(row.ce_id)}`);
 				if (!resXml.ok) {
 					Materialize.toast('XML no disponible para este comprobante', 1500, 'orange');
 					openModal('mail');

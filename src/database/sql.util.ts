@@ -5,14 +5,17 @@ import { BadRequestException } from '@nestjs/common';
  * debe pasar por estas funciones antes de concatenarse en el SQL.
  */
 
-/** Literal de texto: 'valor' con las comillas internas duplicadas. Sin NUL ni caracteres de control. */
+/**
+ * Literal de texto: 'valor' con las comillas y las barras invertidas duplicadas (en SQL Anywhere
+ * `\\` es un escape: sin duplicarla, `\\'` cerraria el literal). Sin NUL ni caracteres de control.
+ */
 export function sqlStr(value: unknown): string {
   // eslint-disable-next-line no-control-regex
   const clean = String(value ?? '').replace(
     /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,
     '',
   );
-  return `'${clean.replace(/'/g, "''")}'`;
+  return `'${clean.replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
 }
 
 /** Entero positivo (ids, sesion). Un valor no numerico es un 400, nunca llega al SQL. */
