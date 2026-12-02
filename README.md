@@ -89,7 +89,7 @@ Opcionalmente la empresa puede sobrescribir los `defaults` globales con `soap`, 
 
 - Obligatorios: `slug` (minúsculas, números, `_` o `-`; 2 a 63 caracteres, empieza con letra o número), `ruc` (10 a 13 caracteres), `nombreComercial`, y `db` con sus 5 campos `host`, `port`, `db`, `user`, `pass`.
 - Opcionales con valor por defecto: `enabled` (`true`), `estacion` (`""`), `punto` (`""`).
-- Opcionales sin valor por defecto: `route` (pantalla propia de la empresa en `host/<route>/`), `group` (varias empresas bajo `host/<group>/`, listado con enlaces a cada `route`), `logLevel` (`trace|debug|info|warn|error`), `mail`, `mailsDefault` (`{ manual: boolean, mail: string }`), `mailTask`, `logo`, `ride`, `leyenda_catastro`, `subsidio`, `whatsapp` (`{ phoneNumberId, baseUrl }`), `soap`, `genesisIp`, `facturonURL`, `tables` (sobrescriben `defaults`).
+- Opcionales sin valor por defecto: `route` (pantalla propia de la empresa en `host/<route>/`), `group` (varias empresas bajo `host/<group>/`: el mismo front con todas ellas en el selector; listado con enlaces en `host/<group>/lista`), `logLevel` (`trace|debug|info|warn|error`), `mail`, `mailsDefault` (`{ manual: boolean, mail: string }`), `mailTask`, `logo`, `ride`, `leyenda_catastro`, `subsidio`, `whatsapp` (`{ phoneNumberId, baseUrl }`), `soap`, `genesisIp`, `facturonURL`, `tables` (sobrescriben `defaults`).
 - No se aceptan campos desconocidos: el archivo se rechaza (se conserva la versión válida anterior, si existía).
 - El esquema real está en `src/tenants/tenant.types.ts`; el ejemplo se valida con `npm test` (`src/tenants/tenant.types.spec.ts`).
 

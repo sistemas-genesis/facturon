@@ -1,4 +1,8 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import {
+  createParamDecorator,
+  ExecutionContext,
+  NotFoundException,
+} from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { createServer, type IncomingMessage, type Server } from 'http';
@@ -22,12 +26,46 @@ export type PublicRequest = IncomingMessage & {
   esPublico?: boolean;
   /** Empresa de la ruta (en cualquier puerto); las consultas se limitan a sus documentos. */
   publicTenant?: Tenant;
+  /**
+   * Empresas del grupo cuando la peticion entro por `host/<group>/`. Nunca limita por si sola: cada
+   * consulta debe nombrar UNA empresa del grupo (`?empresa=<slug>`), que pasa a ser `publicTenant`.
+   */
+  publicGrupo?: Tenant[];
 };
+
+/** Nombre del parametro de consulta con el que el front elige la empresa dentro de un grupo. */
+export const PARAM_EMPRESA = 'empresa';
+
+/**
+ * Empresa a la que se limita la peticion: la de su ruta o, bajo la ruta de un grupo, la empresa del
+ * grupo que nombra `?empresa=<slug>` (solo miembros publicados; cualquier otro valor, o ninguno,
+ * es 404). undefined si la peticion no entro por una ruta de empresa ni de grupo.
+ */
+export function alcanceDe(
+  req: PublicRequest & { query?: Record<string, unknown> },
+): Tenant | undefined {
+  if (req.publicTenant) return req.publicTenant;
+  if (!req.publicGrupo) return undefined;
+  const slug = req.query?.[PARAM_EMPRESA];
+  const elegida =
+    typeof slug === 'string'
+      ? req.publicGrupo.find((t) => t.slug === slug)
+      : undefined;
+  if (!elegida) throw new NotFoundException('Empresa no encontrada');
+  req.publicTenant = elegida;
+  return elegida;
+}
 
 /** Empresa de la ruta, o undefined si la peticion no entro por la ruta de una empresa. */
 export const PublicTenant = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): Tenant | undefined =>
-    ctx.switchToHttp().getRequest<PublicRequest>().publicTenant,
+    alcanceDe(ctx.switchToHttp().getRequest()),
+);
+
+/** Empresas del grupo si la peticion entro por `host/<group>/`. */
+export const PublicGrupo = createParamDecorator(
+  (_: unknown, ctx: ExecutionContext): Tenant[] | undefined =>
+    ctx.switchToHttp().getRequest<PublicRequest>().publicGrupo,
 );
 
 /**
@@ -85,7 +123,7 @@ const esc = (v: string) =>
       ]!,
   );
 
-/** Listado de las empresas de un grupo; cada una enlaza a su propia ruta (relativa: /<grupo>/ -> /<route>/). */
+/** Listado de las empresas de un grupo (/<grupo>/lista); cada una enlaza a su propia ruta (relativa: /<grupo>/lista -> /<route>/). */
 function paginaGrupo(tenants: Tenant[]): string {
   const items = tenants
     .map(
@@ -115,19 +153,8 @@ export function publicGateway(registry: TenantRegistry) {
       consultable && !tenant ? registry.findGrupo(segmento) : undefined;
     if (!partes || (!tenant && !grupo))
       return req.esPublico ? noEncontrado() : next();
-
-    if (grupo) {
-      res.setHeader('Referrer-Policy', 'no-referrer');
-      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      const m = req.method === 'HEAD' ? 'GET' : req.method;
-      if (m !== 'GET') return noEncontrado();
-      if (partes[2] === undefined)
-        return res.redirect(302, `${segmento}/${query}`);
-      if (partes[2] !== '/') return noEncontrado();
-      res.setHeader('Cache-Control', 'no-store');
-      return res.status(200).type('html').send(paginaGrupo(grupo.tenants));
-    }
-    if (!tenant) return noEncontrado();
+    req.publicTenant = undefined;
+    req.publicGrupo = undefined;
 
     // la ruta es la llave de acceso: que no viaje en el Referer ni se indexe
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -140,13 +167,19 @@ export function publicGateway(registry: TenantRegistry) {
       if (metodo !== 'GET') return noEncontrado();
       return res.redirect(302, `${segmento}/${query}`);
     }
+    // listado de empresas del grupo (alternativa a elegirlas en el front)
+    if (grupo && resto === '/lista' && metodo === 'GET') {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).type('html').send(paginaGrupo(grupo.tenants));
+    }
     if (
       !rutaSegura(resto) ||
       !PERMITIDAS.some(([m, re]) => m === metodo && re.test(resto))
     )
       return noEncontrado();
 
-    req.publicTenant = tenant;
+    if (tenant) req.publicTenant = tenant;
+    else req.publicGrupo = grupo!.tenants;
     // el resto de la app (estaticos, controladores y logs) ve la URL sin la ruta
     req.url = resto + query;
     req.originalUrl = req.url;

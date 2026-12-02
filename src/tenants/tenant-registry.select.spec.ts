@@ -55,6 +55,36 @@ describe('TenantRegistry rutas y grupos', () => {
     expect(r.findByRuta('Mi-Ruta')?.slug).toBe('a');
     expect(r.findByRuta('%6Di-ruta')?.slug).toBe('a');
   });
+  it('findGrupo no publica a una empresa cuya route esta repetida', () => {
+    const r = registry([
+      t('p1', { group: 'prospero', route: 'ruta-uno' }),
+      t('p2', { group: 'prospero', route: 'ruta-dos' }),
+      t('p3', { group: 'prospero', route: 'ruta-dos' }),
+      t('p4', { group: 'prospero' }),
+    ]);
+    expect(r.findGrupo('prospero')?.tenants.map((x) => x.slug)).toEqual(['p1']);
+  });
+  it('dos empresas del grupo con la misma BD fisica y distinto RUC salen las dos', () => {
+    const db = { host: 'h', port: 1, db: 'bd', user: 'u', pass: 'p' };
+    const r = registry([
+      t('p1', {
+        group: 'prospero',
+        route: 'ruta-uno',
+        db,
+        ruc: '1303694937001',
+      }),
+      t('p2', {
+        group: 'prospero',
+        route: 'ruta-dos',
+        db,
+        ruc: '1303694938001',
+      }),
+    ]);
+    expect(r.findGrupo('Prospero')?.tenants.map((x) => x.slug)).toEqual([
+      'p1',
+      'p2',
+    ]);
+  });
   it('findGrupo lista solo habilitadas con route; la ruta de una empresa gana al grupo', () => {
     const r = registry([
       t('p1', { group: 'prospero', route: 'ruta-uno' }),

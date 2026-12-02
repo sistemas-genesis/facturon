@@ -138,7 +138,8 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Empresas publicadas bajo un grupo: habilitadas, con ese `group` y con `route` (a donde enlazar).
+   * Empresas publicadas bajo un grupo: habilitadas, con ese `group` y con `route` propia y unica
+   * (la misma regla de findByRuta: una ruta repetida no se publica, ni sola ni dentro de un grupo).
    * Si el texto es tambien la `route` de una empresa habilitada, gana la empresa (las URL que ya
    * funcionan no cambian) y no hay grupo.
    */
@@ -146,7 +147,10 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
     const g = normalizarRuta(ruta);
     if (this.list().some((t) => t.enabled && t.route === g)) return undefined;
     const tenants = this.list()
-      .filter((t) => t.enabled && t.group === g && t.route)
+      .filter(
+        (t) =>
+          t.enabled && t.group === g && t.route && this.findByRuta(t.route),
+      )
       .sort((a, b) => a.slug.localeCompare(b.slug));
     return tenants.length > 0 ? { group: g, tenants } : undefined;
   }
@@ -279,12 +283,33 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
     for (const [g, miembros] of grupos) {
       const slugs = miembros.map((m) => m.slug);
       const sinRuta = miembros.filter((m) => !m.route).map((m) => m.slug);
+      const rutaRepetida = miembros
+        .filter(
+          (m) =>
+            m.route &&
+            [...next.values()].filter((o) => o.enabled && o.route === m.route)
+              .length > 1,
+        )
+        .map((m) => m.slug);
+      if (rutaRepetida.length > 0)
+        sys.warn(
+          {
+            event: 'tenant.grupo_ruta_repetida',
+            group: g,
+            slugs: rutaRepetida,
+          },
+          `Grupo '${g}': 'route' repetida, no aparecen en el grupo: ${rutaRepetida.join(', ')}`,
+        );
+      sys.info(
+        { event: 'tenant.grupo_cargado', group: g, slugs },
+        `Grupo '${g}': ${slugs.join(', ')}`,
+      );
       if (sinRuta.length > 0)
         sys.warn(
           { event: 'tenant.grupo_sin_ruta', group: g, slugs: sinRuta },
           `Grupo '${g}': sin 'route' no aparecen en el listado: ${sinRuta.join(', ')}`,
         );
-      if (miembros.length - sinRuta.length < 2)
+      if (miembros.length - sinRuta.length - rutaRepetida.length < 2)
         sys.warn(
           { event: 'tenant.grupo_incompleto', group: g, slugs },
           `Grupo '${g}': menos de 2 empresas publicadas (${slugs.join(', ')})`,

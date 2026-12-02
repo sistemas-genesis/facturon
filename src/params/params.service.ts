@@ -52,6 +52,14 @@ export class ParamsService {
     ];
   }
 
+  /** Lo mismo bajo la ruta de un grupo: todas sus empresas publicadas (el front elige con `?empresa=<slug>`). */
+  empresasGrupo(tenants: Tenant[]) {
+    return tenants.map((t) => ({
+      ...this.empresaPublica(t)[0],
+      grupo: true,
+    }));
+  }
+
   publicip() {
     return { ip: this.publicIp.ip };
   }

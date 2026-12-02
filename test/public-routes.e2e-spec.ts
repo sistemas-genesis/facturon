@@ -174,9 +174,9 @@ describe('rutas por empresa (e2e)', () => {
       await fuera().get(path).expect(404);
   });
 
-  it('la ruta de grupo lista las empresas del grupo y enlaza a sus rutas', async () => {
+  it('el listado de empresas del grupo queda en /<grupo>/lista y enlaza a sus rutas', async () => {
     for (const servidor of [fuera(), local()]) {
-      const res = await servidor.get('/grupo-x/').expect(200);
+      const res = await servidor.get('/grupo-x/lista').expect(200);
       expect(res.text).toContain('href="../gr1-ruta/"');
       expect(res.text).toContain('href="../gr2-ruta/"');
       expect(res.text).toContain('UNO &lt;SA&gt;');
@@ -184,9 +184,125 @@ describe('rutas por empresa (e2e)', () => {
     }
     const sinBarra = await fuera().get('/Grupo-X').expect(302);
     expect(sinBarra.headers.location).toBe('grupo-x/');
-    await fuera().get('/grupo-x/main.js').expect(404);
-    await fuera().get('/grupo-x/api/params/empresas').expect(404);
     await fuera().post('/grupo-x/').expect(404);
+    await fuera().get('/grupo-x/lista/x').expect(404);
+  });
+
+  describe.each([
+    ['publico', () => publico],
+    ['local', () => app.getHttpServer() as Server],
+  ])('bajo /<grupo>/ en el puerto %s', (_, servidor) => {
+    const cliente = () => request(servidor());
+    const base = '/grupo-x';
+    const body = {
+      empresas: `,${RUC},${RUC_AJENO},`,
+      estacion: ',',
+      punto: ',',
+      tipos: ',FV,',
+    };
+
+    it('entrega el front y el selector ofrece todas las empresas del grupo', async () => {
+      const res = await cliente().get(`${base}/`).expect(200);
+      expect(res.text).toContain('FacturON');
+      await cliente().get(`${base}/main.js`).expect(200);
+      const lista = await cliente()
+        .get(`${base}/api/params/empresas`)
+        .expect(200);
+      expect(lista.body.map((e: any) => e.slug)).toEqual(['gr1', 'gr2']);
+      expect(lista.body.every((e: any) => e.grupo === true)).toBe(true);
+      expect(lista.body.map((e: any) => e.ruc)).toEqual([RUC, RUC_AJENO]);
+      const txt = JSON.stringify(lista.body);
+      // nada del servidor ni de empresas ajenas al grupo
+      expect(txt).not.toContain('servidor-interno');
+      expect(txt).not.toContain('ALFA');
+      expect(txt).not.toContain('"slug":"beta"');
+    });
+
+    it('cada consulta se limita a la empresa elegida, aunque el body pida otra', async () => {
+      for (const [slug, ruc] of [
+        ['gr1', RUC],
+        ['gr2', RUC_AJENO],
+      ]) {
+        queries.length = 0;
+        await cliente()
+          .post(
+            `${base}/api/documentoLike/2024-10-01&2024-10-31&compartida?empresa=${slug}`,
+          )
+          .send(body)
+          .expect(200);
+        await cliente()
+          .post(
+            `${base}/api/documento/0102030405&2024-10-01&2024-10-31&compartida?empresa=${slug}`,
+          )
+          .send(body)
+          .expect(200);
+        expect(queries).toHaveLength(2);
+        for (const sql of queries) {
+          expect(sql).toContain(`AND ruc_emisor = '${ruc}'`);
+          expect(sql).not.toContain(
+            `AND ruc_emisor = '${ruc === RUC ? RUC_AJENO : RUC}'`,
+          );
+        }
+      }
+    });
+
+    it('sin empresa, con una ajena al grupo o inexistente: 404 y sin consultas', async () => {
+      queries.length = 0;
+      const url = `${base}/api/documentoLike/2024-10-01&2024-10-31&compartida`;
+      await cliente().post(url).send(body).expect(404);
+      for (const e of ['alfa', 'beta', 'gr3', 'apagada', 'otra', '', 'gr1,gr2'])
+        await cliente().post(`${url}?empresa=${e}`).send(body).expect(404);
+      await cliente()
+        .post(`${url}?empresa=gr1&empresa=gr2`)
+        .send(body)
+        .expect(404);
+      await cliente().get(`${base}/api/getXmlById/compartida/7`).expect(404);
+      await cliente().get(`${base}/api/mail/compartida/7/x@y.com`).expect(404);
+      await cliente().get(`${base}/api/pdf/${CLAVE}.pdf`).expect(404);
+      expect(queries).toHaveLength(0);
+    });
+
+    it('XML, correo, WhatsApp y :db respetan la empresa elegida', async () => {
+      await cliente()
+        .get(`${base}/api/getXmlById/compartida/7?empresa=gr2`)
+        .expect(404);
+      expect(queries).toHaveLength(1);
+      expect(queries[0]).toContain(`ruc_emisor = '${RUC_AJENO}'`);
+      queries.length = 0;
+      await cliente()
+        .get(`${base}/api/getXmlById/otra_bd/7?empresa=gr1`)
+        .expect(404);
+      expect(queries).toHaveLength(0);
+      await cliente()
+        .get(`${base}/api/mail/compartida/7/x@y.com?empresa=gr1`)
+        .expect(404);
+      expect(queries[0]).toContain(`ruc_emisor = '${RUC}'`);
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it('RIDE y PDF solo de la empresa elegida', async () => {
+      const ruta = `${base}/api/documento/ride/factura/2024-10-01T10:00:00`;
+      await cliente().post(ruta).send({ xml: factura }).expect(404); // sin empresa
+      await cliente()
+        .post(`${ruta}?empresa=gr2`)
+        .send({ xml: factura })
+        .expect(404);
+      const res = await cliente()
+        .post(`${ruta}?empresa=gr1`)
+        .send({ xml: factura })
+        .expect(200);
+      await cliente()
+        .get(`${base}/api/pdf/${res.text}?empresa=gr1`)
+        .expect(200);
+      await cliente()
+        .get(`${base}/api/pdf/${res.text}?empresa=gr2`)
+        .expect(404);
+    });
+
+    it('no se llega a nada fuera de lo permitido', async () => {
+      for (const path of ['config', 'db.sql', 'health', 'api/params/config'])
+        await cliente().get(`${base}/${path}?empresa=gr1`).expect(404);
+    });
   });
 
   it('si el grupo coincide con la route de una empresa, gana la empresa', async () => {

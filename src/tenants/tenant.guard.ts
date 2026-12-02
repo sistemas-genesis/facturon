@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { alcanceDe } from '../public-access/public-gateway.js';
 import type { Tenant } from './tenant.types.js';
 import { TenantContext } from './tenant-context.service.js';
 import { TenantRegistry } from './tenant-registry.service.js';
@@ -14,6 +15,7 @@ import { TenantRegistry } from './tenant-registry.service.js';
  * contexto (CLS) para que el logger y los servicios trabajen sobre ella.
  * Sin empresa, deshabilitada o ambigua (mismo nombre de BD en dos empresas) -> 404.
  * Bajo la ruta de una empresa (/<route>/) la empresa es esa: `:db` solo puede ser su BD.
+ * Bajo la ruta de un grupo (/<group>/) la empresa es la del grupo que nombra `?empresa=<slug>`.
  */
 @Injectable()
 export class TenantGuard implements CanActivate {
@@ -25,7 +27,8 @@ export class TenantGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
     const db = req.params?.db;
-    const publica: Tenant | undefined = req.publicTenant;
+    // ruta de empresa, o la empresa del grupo que nombra ?empresa= (404 si no es del grupo)
+    const publica: Tenant | undefined = alcanceDe(req);
     const tenant = publica
       ? publica.db.db === db
         ? publica
