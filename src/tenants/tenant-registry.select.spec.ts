@@ -48,3 +48,27 @@ describe('TenantRegistry.selectByRuc (utilities.getDatabaseInfoByRuc)', () => {
     expect(r.distinctDatabases().map((d) => d.slug)).toEqual(['x']);
   });
 });
+
+describe('TenantRegistry rutas y grupos', () => {
+  it('normaliza mayusculas y %-codificado al buscar por ruta', () => {
+    const r = registry([t('a', { route: 'mi-ruta' })]);
+    expect(r.findByRuta('Mi-Ruta')?.slug).toBe('a');
+    expect(r.findByRuta('%6Di-ruta')?.slug).toBe('a');
+  });
+  it('findGrupo lista solo habilitadas con route; la ruta de una empresa gana al grupo', () => {
+    const r = registry([
+      t('p1', { group: 'prospero', route: 'ruta-uno' }),
+      t('p2', { group: 'prospero', route: 'ruta-dos', ruc: '1790000000002' }),
+      t('p3', { group: 'prospero' }),
+      t('p4', { group: 'prospero', route: 'ruta-cuatro', enabled: false }),
+      t('x', { route: 'otro-grupo' }),
+      t('y', { group: 'otro-grupo', route: 'ruta-y' }),
+    ]);
+    expect(r.findGrupo('Prospero')?.tenants.map((x) => x.slug)).toEqual([
+      'p1',
+      'p2',
+    ]);
+    expect(r.findGrupo('otro-grupo')).toBeUndefined();
+    expect(r.findGrupo('nada')).toBeUndefined();
+  });
+});

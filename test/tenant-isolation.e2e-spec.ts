@@ -68,15 +68,14 @@ describe('aislamiento por empresa (e2e)', () => {
         }),
       ),
     );
-    // dos empresas con el mismo nombre de BD => ambiguo
+    // mismo nombre de BD en servidores distintos => ambiguo
     writeFileSync(
       join(tenantsDir, 'gama1.json'),
       JSON.stringify(tenant('gama1', 'bd_repetida')),
     );
-    writeFileSync(
-      join(tenantsDir, 'gama2.json'),
-      JSON.stringify(tenant('gama2', 'bd_repetida')),
-    );
+    const gama2 = tenant('gama2', 'bd_repetida');
+    gama2.db.host = 'otro-servidor';
+    writeFileSync(join(tenantsDir, 'gama2.json'), JSON.stringify(gama2));
     writeFileSync(join(tenantsDir, 'rota.json'), '{ esto no es json');
 
     ({ TenantGuard } = await import('../src/tenants/tenant.guard.js'));

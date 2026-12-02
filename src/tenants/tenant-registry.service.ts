@@ -10,6 +10,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   watch,
 } from 'fs';
 import { join, resolve } from 'path';
@@ -18,7 +19,22 @@ import {
   SYSTEM_SLUG,
   TenantLoggerService,
 } from '../logger/tenant-logger.service.js';
+import { RESERVADAS } from '../public-access/public-gateway.js';
 import { Tenant, tenantSchema } from './tenant.types.js';
+
+/** Las rutas son minusculas: se normaliza lo que llega en la URL (mayusculas, espacios, %-codificado). */
+export function normalizarRuta(ruta: string): string {
+  let r = ruta;
+  try {
+    r = decodeURIComponent(r);
+  } catch {
+    // se usa tal cual
+  }
+  return r.trim().toLowerCase();
+}
+
+/** Intervalo del respaldo que detecta cambios cuando fs.watch no avisa (ms). */
+const RESCAN_MS = 10_000;
 
 /**
  * Registro unico de empresas: un JSON por empresa en TENANTS_DIR.
@@ -31,6 +47,8 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
   private readonly dir: string;
   private watcher?: FSWatcher;
   private timer?: NodeJS.Timeout;
+  private rescan?: NodeJS.Timeout;
+  private firma = '';
 
   constructor(
     @Inject(APP_CONFIG) config: AppConfig,
@@ -42,24 +60,63 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     mkdirSync(this.dir, { recursive: true });
     this.reload();
-    this.watcher = watch(this.dir, () => {
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.reload(), 300); // debounce: los editores escriben varias veces
-    });
-    // sin handler, un error del watcher (p. ej. carpeta borrada) tumbaria todo el proceso
-    this.watcher.on('error', (e) =>
-      this.logger
-        .forTenant(SYSTEM_SLUG)
-        .error(
-          { event: 'tenant.watch_failed', err: e },
-          'Fallo el watcher de empresas',
-        ),
-    );
+    this.watch();
+    // fs.watch pierde eventos (guardado atomico, volumenes de red, editores que renombran) y un
+    // archivo leido a medio escribir queda fuera hasta el siguiente cambio: este respaldo lo corrige
+    this.rescan = setInterval(() => {
+      if (this.firmaCarpeta() !== this.firma) this.reload();
+    }, RESCAN_MS);
+    this.rescan.unref();
   }
 
   onModuleDestroy() {
     clearTimeout(this.timer);
+    clearInterval(this.rescan);
     this.watcher?.close();
+  }
+
+  private watch() {
+    this.watcher?.close();
+    try {
+      this.watcher = watch(this.dir, () => {
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.reload(), 300); // debounce: los editores escriben varias veces
+      });
+      // sin handler, un error del watcher (p. ej. carpeta borrada) tumbaria todo el proceso
+      this.watcher.on('error', (e) => {
+        this.logger
+          .forTenant(SYSTEM_SLUG)
+          .error(
+            { event: 'tenant.watch_failed', err: e },
+            'Fallo el watcher de empresas, se reintenta; mientras tanto se revisa cada 10 s',
+          );
+        this.watcher?.close();
+        setTimeout(() => this.watch(), RESCAN_MS).unref();
+      });
+    } catch (e) {
+      this.logger
+        .forTenant(SYSTEM_SLUG)
+        .error(
+          { event: 'tenant.watch_failed', err: e },
+          'No se pudo vigilar la carpeta de empresas, se revisa cada 10 s',
+        );
+    }
+  }
+
+  /** Nombre, tamano y fecha de cada .json: cambia si cambia cualquier empresa. */
+  private firmaCarpeta(): string {
+    try {
+      return readdirSync(this.dir)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+        .map((f) => {
+          const st = statSync(join(this.dir, f));
+          return `${f}:${st.size}:${st.mtimeMs}`;
+        })
+        .join('|');
+    } catch {
+      return '';
+    }
   }
 
   list(): Tenant[] {
@@ -75,8 +132,23 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
    * ninguna (no se adivina cual).
    */
   findByRuta(ruta: string): Tenant | undefined {
-    const found = this.list().filter((t) => t.enabled && t.route === ruta);
+    const r = normalizarRuta(ruta);
+    const found = this.list().filter((t) => t.enabled && t.route === r);
     return found.length === 1 ? found[0] : undefined;
+  }
+
+  /**
+   * Empresas publicadas bajo un grupo: habilitadas, con ese `group` y con `route` (a donde enlazar).
+   * Si el texto es tambien la `route` de una empresa habilitada, gana la empresa (las URL que ya
+   * funcionan no cambian) y no hay grupo.
+   */
+  findGrupo(ruta: string): { group: string; tenants: Tenant[] } | undefined {
+    const g = normalizarRuta(ruta);
+    if (this.list().some((t) => t.enabled && t.route === g)) return undefined;
+    const tenants = this.list()
+      .filter((t) => t.enabled && t.group === g && t.route)
+      .sort((a, b) => a.slug.localeCompare(b.slug));
+    return tenants.length > 0 ? { group: g, tenants } : undefined;
   }
 
   /** Puede haber mas de una empresa con el mismo nombre de BD en hosts distintos: el llamador decide. */
@@ -120,6 +192,7 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
   }
 
   reload(): { loaded: number; errors: string[] } {
+    this.firma = this.firmaCarpeta();
     const next = new Map<string, Tenant>();
     const errors: string[] = [];
     const sys = this.logger.forTenant(SYSTEM_SLUG);
@@ -184,11 +257,51 @@ export class TenantRegistry implements OnModuleInit, OnModuleDestroy {
           `Ruta repetida, no se publica ninguna de: ${slugs.join(', ')}`,
         );
 
+    this.validarGrupos(next, sys);
+
     this.tenants = next;
     sys.info(
       { event: 'tenant.reloaded', count: next.size },
       `Empresas cargadas: ${next.size}`,
     );
     return { loaded: next.size, errors };
+  }
+
+  /** Avisos al cargar: grupos con una sola empresa, empresas sin ruta, choques con rutas o con la app. */
+  private validarGrupos(
+    next: Map<string, Tenant>,
+    sys: ReturnType<TenantLoggerService['forTenant']>,
+  ) {
+    const grupos = new Map<string, Tenant[]>();
+    for (const t of next.values())
+      if (t.enabled && t.group)
+        grupos.set(t.group, [...(grupos.get(t.group) ?? []), t]);
+    for (const [g, miembros] of grupos) {
+      const slugs = miembros.map((m) => m.slug);
+      const sinRuta = miembros.filter((m) => !m.route).map((m) => m.slug);
+      if (sinRuta.length > 0)
+        sys.warn(
+          { event: 'tenant.grupo_sin_ruta', group: g, slugs: sinRuta },
+          `Grupo '${g}': sin 'route' no aparecen en el listado: ${sinRuta.join(', ')}`,
+        );
+      if (miembros.length - sinRuta.length < 2)
+        sys.warn(
+          { event: 'tenant.grupo_incompleto', group: g, slugs },
+          `Grupo '${g}': menos de 2 empresas publicadas (${slugs.join(', ')})`,
+        );
+      const choque = [...next.values()].filter(
+        (t) => t.enabled && t.route === g,
+      );
+      if (choque.length > 0)
+        sys.error(
+          { event: 'tenant.grupo_choca_con_ruta', group: g, slugs },
+          `Grupo '${g}' coincide con la route de ${choque.map((c) => c.slug).join(', ')}: gana la empresa, el grupo no se publica`,
+        );
+      if (RESERVADAS.has(g))
+        sys.error(
+          { event: 'tenant.grupo_reservado', group: g },
+          `Grupo '${g}' es un nombre reservado de la app: en el puerto local no se publica`,
+        );
+    }
   }
 }

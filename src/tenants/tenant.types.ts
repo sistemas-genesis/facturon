@@ -31,6 +31,19 @@ export const tenantSchema = z
         'route: 3 a 63 minusculas, numeros, _ o -',
       )
       .optional(),
+    /**
+     * Grupo de empresas (p. ej. una misma empresa con 2 RUC en 2 JSON). El grupo es tambien un
+     * segmento de URL: host/<group>/ lista las empresas habilitadas del grupo (las que tengan
+     * `route`), cada una enlazando a su propia ruta. Si coincide con la `route` de una empresa,
+     * gana la empresa. Sin `group` todo funciona como antes.
+     */
+    group: z
+      .string()
+      .regex(
+        /^[a-z0-9][a-z0-9_-]{2,62}$/,
+        'group: 3 a 63 minusculas, numeros, _ o -',
+      )
+      .optional(),
     ruc: z.string().min(10).max(13),
     nombreComercial: z.string().min(1),
     logLevel: logLevel.optional(),
@@ -56,7 +69,10 @@ export const tenantSchema = z
     /** Si se define, reemplaza al mailTask global de app.config.json. */
     mailTask: mailTaskSchema.optional(),
     /** Bloque legado de firma electronica: ya no se usa; se acepta y se descarta para no invalidar JSON antiguos (schema estricto). */
-    firma: z.unknown().optional().transform(() => undefined),
+    firma: z
+      .unknown()
+      .optional()
+      .transform(() => undefined),
     /** Reemplazos puntuales del RIDE/mail global (si no, se usa app.config.json). */
     ride: z
       .object({

@@ -191,9 +191,20 @@ Las empresas habilitadas que tengan `route` en su JSON tienen su propia pantalla
 | `server.publicPort` | Solo `/<route>/`: la pantalla de esa empresa y sus búsquedas, XML, RIDE, PDF, correo y WhatsApp. Lo demás es 404 |
 
 - **En el puerto público la ruta es la única llave de acceso.** Quien la conozca puede ver y enviar los documentos de esa empresa. Usar un texto aleatorio: `node -e "console.log(require('crypto').randomBytes(12).toString('hex'))"`. Para revocar un enlace basta cambiar `route` (se aplica sin reiniciar).
-- `route`: 3 a 63 caracteres (`a-z`, `0-9`, `_`, `-`). Si dos empresas habilitadas repiten la ruta, no se publica ninguna (queda en `logs/_system/`).
+- `route`: 3 a 63 caracteres (`a-z`, `0-9`, `_`, `-`). Si dos empresas habilitadas repiten la ruta, no se publica ninguna (queda en `logs/_system/`, evento `tenant.ruta_duplicada`). La URL no distingue mayúsculas (`/ABC/` = `/abc/`), pero en el JSON la `route` va en minúsculas.
+- Los cambios en `config/tenants/` se aplican sin reiniciar (watcher + revisión cada 10 s por si el sistema no avisa). Un JSON inválido conserva la versión anterior de esa empresa; si nunca fue válido, esa empresa no existe (404) hasta corregirlo: revisar `logs/_system/` (`tenant.load_failed`).
 - No usar como `route` un nombre que la app ya ocupa: `api`, `config`, `health`, `docs`, `docs-json`, `docs-yaml`, `css`, `js`, `img`, `fonts`. En el puerto local esas URL siguen siendo de la app y la empresa no queda limitada ahí.
 - En el puerto local, una URL cuya ruta no corresponde a ninguna empresa (mal escrita, con mayúsculas, sin `route`, repetida o deshabilitada) no da 404: se atiende como antes, sin limitar. Para comprobar una ruta, la pantalla debe mostrar la empresa fija, sin selector.
+- **Grupos (una empresa con 2 o más RUC / JSON).** Cada JSON conserva su `route` y se agrega el mismo `group` a todos:
+
+  ```json
+  // prosperomeza1.json                       // prosperomeza2.json
+  { "slug": "prosperomeza1",                  { "slug": "prosperomeza2",
+    "group": "prosperomeza",                    "group": "prosperomeza",
+    "route": "1312004283001", ... }             "route": "1312004284001", ... }
+  ```
+
+  `/<group>/` (puerto local y público) muestra un listado con las empresas habilitadas del grupo, cada una enlazando a su `/<route>/`; no da acceso a nada más. Mismas reglas que `route` (3 a 63 caracteres `a-z0-9_-`). Si un grupo se llama igual que la `route` de una empresa habilitada, **gana la empresa** (las URL existentes no cambian) y se registra `tenant.grupo_choca_con_ruta`. Una empresa del grupo sin `route` no aparece en el listado (`tenant.grupo_sin_ruta`); grupos con menos de 2 empresas publicadas avisan `tenant.grupo_incompleto`. Al ser el nombre del grupo la llave en el puerto público, usar un texto no adivinable. Sin `group` todo funciona como antes.
 - El alcance en el puerto local no es un control de acceso: desde la raíz se siguen viendo todas las empresas.
 - El servidor limita cada consulta al RUC de la empresa y, si los define, a su `estacion` y `punto` (admiten lista separada por comas). Con `estacion` vacía ve todos los establecimientos de ese RUC.
 - Bajo `/<route>/`, WhatsApp solo envía al celular registrado del cliente (se ignora `?phone=`).

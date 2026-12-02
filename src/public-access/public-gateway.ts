@@ -2,7 +2,10 @@ import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { createServer, type IncomingMessage, type Server } from 'http';
-import type { TenantRegistry } from '../tenants/tenant-registry.service.js';
+import {
+  normalizarRuta,
+  type TenantRegistry,
+} from '../tenants/tenant-registry.service.js';
 import type { Tenant } from '../tenants/tenant.types.js';
 
 /**
@@ -73,6 +76,26 @@ function rutaSegura(path: string): boolean {
   return !decodificada.split('/').some((s) => s === '.' || s === '..');
 }
 
+const esc = (v: string) =>
+  v.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ]!,
+  );
+
+/** Listado de las empresas de un grupo; cada una enlaza a su propia ruta (relativa: /<grupo>/ -> /<route>/). */
+function paginaGrupo(tenants: Tenant[]): string {
+  const items = tenants
+    .map(
+      (t) =>
+        `<li><a href="../${esc(t.route!)}/">${esc(t.nombreComercial)}</a> <small>RUC ${esc(t.ruc)}</small></li>`,
+    )
+    .join('');
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Seleccione la empresa</title><style>body{font-family:sans-serif;max-width:480px;margin:10vh auto;padding:0 1rem}li{margin:.8rem 0;font-size:1.2rem}small{color:#666;font-size:.8rem}</style></head><body><h1>Seleccione la empresa</h1><ul>${items}</ul></body></html>`;
+}
+
 export function publicGateway(registry: TenantRegistry) {
   return (req: Request & PublicRequest, res: Response, next: NextFunction) => {
     const noEncontrado = () => {
@@ -82,12 +105,29 @@ export function publicGateway(registry: TenantRegistry) {
     const path = corte < 0 ? req.url : req.url.slice(0, corte);
     const query = corte < 0 ? '' : req.url.slice(corte);
 
-    const partes = /^\/([a-z0-9_-]+)(\/.*)?$/.exec(path);
-    const tenant =
-      partes && (req.esPublico || !RESERVADAS.has(partes[1]))
-        ? registry.findByRuta(partes[1])
-        : undefined;
-    if (!partes || !tenant) return req.esPublico ? noEncontrado() : next();
+    const partes = /^\/([A-Za-z0-9_-]+)(\/.*)?$/.exec(path);
+    // las rutas son minusculas: /Mi-Ruta/ y /mi-ruta/ son la misma
+    const segmento = partes ? normalizarRuta(partes[1]) : '';
+    const consultable = partes && (req.esPublico || !RESERVADAS.has(segmento));
+    const tenant = consultable ? registry.findByRuta(segmento) : undefined;
+    // la ruta de una empresa manda sobre un grupo con el mismo nombre
+    const grupo =
+      consultable && !tenant ? registry.findGrupo(segmento) : undefined;
+    if (!partes || (!tenant && !grupo))
+      return req.esPublico ? noEncontrado() : next();
+
+    if (grupo) {
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      const m = req.method === 'HEAD' ? 'GET' : req.method;
+      if (m !== 'GET') return noEncontrado();
+      if (partes[2] === undefined)
+        return res.redirect(302, `${segmento}/${query}`);
+      if (partes[2] !== '/') return noEncontrado();
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).type('html').send(paginaGrupo(grupo.tenants));
+    }
+    if (!tenant) return noEncontrado();
 
     // la ruta es la llave de acceso: que no viaje en el Referer ni se indexe
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -98,7 +138,7 @@ export function publicGateway(registry: TenantRegistry) {
     // sin la barra final, las URL relativas del front apuntarian fuera de la ruta
     if (resto === undefined) {
       if (metodo !== 'GET') return noEncontrado();
-      return res.redirect(302, `${partes[1]}/${query}`);
+      return res.redirect(302, `${segmento}/${query}`);
     }
     if (
       !rutaSegura(resto) ||

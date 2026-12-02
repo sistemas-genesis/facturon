@@ -119,6 +119,14 @@ describe('rutas por empresa (e2e)', () => {
     guardar('beta', { ruc: RUC_AJENO });
     guardar('rep1', { route: 'repetida' });
     guardar('rep2', { route: 'repetida' });
+    guardar('gr1', {
+      group: 'grupo-x',
+      route: 'gr1-ruta',
+      nombreComercial: 'UNO <SA>',
+    });
+    guardar('gr2', { group: 'grupo-x', route: 'gr2-ruta', ruc: RUC_AJENO });
+    // la route de una empresa gana al grupo con el mismo nombre
+    guardar('gr3', { group: 'alfa-x7k2m9q4', route: 'gr3-ruta' });
     guardar('apagada', { route: 'apagada-123', enabled: false });
 
     const { AppModule } = await import('../src/app.module.js');
@@ -164,6 +172,30 @@ describe('rutas por empresa (e2e)', () => {
       '/api/getXmlById/compartida/1',
     ])
       await fuera().get(path).expect(404);
+  });
+
+  it('la ruta de grupo lista las empresas del grupo y enlaza a sus rutas', async () => {
+    for (const servidor of [fuera(), local()]) {
+      const res = await servidor.get('/grupo-x/').expect(200);
+      expect(res.text).toContain('href="../gr1-ruta/"');
+      expect(res.text).toContain('href="../gr2-ruta/"');
+      expect(res.text).toContain('UNO &lt;SA&gt;');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+    }
+    const sinBarra = await fuera().get('/Grupo-X').expect(302);
+    expect(sinBarra.headers.location).toBe('grupo-x/');
+    await fuera().get('/grupo-x/main.js').expect(404);
+    await fuera().get('/grupo-x/api/params/empresas').expect(404);
+    await fuera().post('/grupo-x/').expect(404);
+  });
+
+  it('si el grupo coincide con la route de una empresa, gana la empresa', async () => {
+    const res = await fuera().get(`/${RUTA}/`).expect(200);
+    expect(res.text).not.toContain('href="../gr3-ruta/"');
+  });
+
+  it('las mayusculas en la ruta resuelven a la misma empresa', async () => {
+    await fuera().get(`/${RUTA.toUpperCase()}/`).expect(200);
   });
 
   it('solo se publican empresas habilitadas con una ruta propia y unica', async () => {
@@ -289,7 +321,7 @@ describe('rutas por empresa (e2e)', () => {
   it('el puerto local sigue completo y sin limitar', async () => {
     await local().get('/').expect(200);
     const res = await local().get('/api/params/empresas').expect(200);
-    expect(res.body).toHaveLength(4); // todas las habilitadas
+    expect(res.body).toHaveLength(7); // todas las habilitadas
     await local()
       .post('/api/documentoLike/2024-10-01&2024-10-31&compartida')
       .send({ empresas: `,${RUC},`, estacion: ',', punto: ',', tipos: ',FV,' })
@@ -326,7 +358,7 @@ describe('rutas por empresa (e2e)', () => {
         expect(registry.findByRuta(route)).toBeDefined();
 
       const empresas = await local().get('/api/params/empresas').expect(200);
-      expect(empresas.body).toHaveLength(4 + OCUPADAS.length);
+      expect(empresas.body).toHaveLength(7 + OCUPADAS.length);
       await local().get('/api/params/config').expect(200);
       const config = await local().get('/config').expect(200);
       expect(config.text).toContain("ng-controller='config'");
